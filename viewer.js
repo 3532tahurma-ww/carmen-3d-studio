@@ -6,11 +6,12 @@ import { FACE, faceTextures } from './engine/face.js';
 import { hex } from './engine/sculpt.js';
 import { faceLook, hasSkirt } from './person.js';
 import { expand } from './spec.js';
+import { CAST } from './cast.js';
 import { Studio, keep, load, tidy } from './studio.js';
 import { facePng, pack } from './glb.js';
 
-const CHARS = window.Stories.STORY.CHARS, $ = s => document.querySelector(s), DRAFT = 'draft';
-const STORY = Object.keys(CHARS).filter(k => CHARS[k].look).map(id => { const c = CHARS[id]; return { id, n: c.n, age: c.age, role: c.role, about: c.about, col: c.col, spec: expand(id, c.look) }; });
+const $ = s => document.querySelector(s), DRAFT = 'draft';
+const STORY = CAST.map(({ look, ...c }) => ({ ...c, spec: expand(c.id, look) }));
 let mine = load(), draft = null, studio = null;
 const people = () => [...STORY, ...mine], person = id => (id === DRAFT ? draft : people().find(p => p.id === id)), tone = p => p.col || p.spec.topC;
 const FOV = 38 * Math.PI / 180, LAYOUT = [3, 3, 2, 4, 4, 4], lin = c => c.map(v => v ** 2.2);

@@ -87,7 +87,19 @@
 </aside>
 <p id="busy" role="status" hidden>Yontuluyor…</p>
 <div id="wait" role="status">Hazırlanıyor…</div>
-<script src="../js/data/story.js"></script>
 <script type="module" src="viewer.js"></script>
+<script>
+  // If the page does not start, name the files that are missing on the server
+  setTimeout(async () => {
+    if (window.room || !document.querySelector('#wait').textContent.startsWith('Hazırlanıyor')) return;
+    const say = t => { if (!window.room) document.querySelector('#wait').textContent = t; };
+    try {
+      const r = await fetch('sw.js', { cache: 'no-store' }); if (!r.ok) return say('Eksik dosya: sw.js. 3d klasörünün tamamını yükle.');
+      const files = [...(await r.text()).matchAll(/'\.\/([\w./-]+\.\w+)'/g)].map(m => m[1]), gone = [];
+      await Promise.all(files.map(async f => { if (!(await fetch(f, { cache: 'no-store' })).ok) gone.push(f); }));
+      say(gone.length ? `Sunucuda eksik dosya var: ${gone.join(', ')}. 3d klasörünü alt klasörleriyle yükle.` : 'Açılamadı. Sayfayı yenile; sürerse tarayıcı konsolundaki hataya bak.');
+    } catch { say('Dosyalara ulaşılamadı. Bağlantını kontrol edip sayfayı yenile.'); }
+  }, 6000);
+</script>
 </body>
 </html>
