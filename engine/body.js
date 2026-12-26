@@ -24,8 +24,9 @@ const J = Object.fromEntries(BONES.map(([n, , p]) => [n, p]));
 // ---------- Anatomy ----------
 
 // Proportions of the person being sculpted; set before building
-export const BUILD = { hip: 1, waist: 1, bust: 1, thigh: 1 };
-export const setBuild = ({ hip = 1, waist = 1, bust = 1, thigh = 1 }) => Object.assign(BUILD, { hip, waist, bust, thigh });
+export const BUILD = { hip: 1, waist: 1, bust: 1, thigh: 1, bustY: 0 };
+export const BUST = 1.283; // height of the bust
+export const setBuild = ({ hip = 1, waist = 1, bust = 1, thigh = 1, bustY = 0 }) => Object.assign(BUILD, { hip, waist, bust, thigh, bustY });
 // Face: widths are factors, `chin` (longer), `corner` (lower jaw angle) and `mouthY` are metres
 export const FACE = { jaw: 1, chin: 0, chinW: 1, corner: 0, cheek: 1, nose: 1, mouthY: 0 };
 export const setFace = ({ jaw = 1, chin = 0, chinW = 1, corner = 0, cheek = 1, nose = 1, mouthY = 0 }) => Object.assign(FACE, { jaw, chin, chinW, corner, cheek, nose, mouthY });
@@ -36,7 +37,7 @@ export function torso(p) {
   d = smin(d, ellipsoid(p, [0, 1.085, -0.002], [0.098 * BUILD.waist, 0.13, 0.072 * (0.4 + 0.6 * BUILD.waist)]), 0.05);
   d = smin(d, ellipsoid(p, [0, 0.955, -0.006], [0.146 * BUILD.hip, 0.1, 0.098 * (0.5 + 0.5 * BUILD.hip)]), 0.07);
   d = smin(d, ellipsoid(m, [0.066, 0.925, -0.052], [0.078 * BUILD.hip, 0.085, 0.07 * BUILD.hip]), 0.04);
-  d = smin(d, ellipsoid(m, [0.058, 1.252, 0.062], [0.058 * BUILD.bust, 0.06 * BUILD.bust, 0.05 * BUILD.bust]), 0.03);
+  d = smin(d, ellipsoid(m, [0.058, BUST + BUILD.bustY, 0.062], [0.058 * BUILD.bust, 0.06 * BUILD.bust, 0.05 * BUILD.bust]), 0.03);
   d = smin(d, cone(m, [0.03, 1.402, -0.018], [0.142, 1.386, -0.01], 0.036, 0.04), 0.05);
   return smin(d, cone(p, [0, 1.37, -0.02], [0, 1.53, 0], 0.046, 0.041), 0.04);
 }

@@ -14,7 +14,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1c161b; color: #fff; font: 500 15px/1.45 "Segoe UI", system-ui, sans-serif; }
   #stage { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
   #stage:active { cursor: grabbing; }
-  #info { position: fixed; left: max(28px, env(safe-area-inset-left)); bottom: 104px; width: min(320px, 30vw); pointer-events: none; text-shadow: 0 1px 10px #0009; }
+  #info { position: fixed; left: max(28px, env(safe-area-inset-left)); bottom: 150px; width: min(320px, 30vw); pointer-events: none; text-shadow: 0 1px 10px #0009; }
   h1 { margin: 0; font: 600 46px/1.05 Georgia, serif; }
   #role { margin: 6px 0 10px; font-weight: 600; }
   #about { margin: 0; color: #fffd; }
@@ -22,7 +22,9 @@
   #cast { left: 0; right: 0; bottom: max(20px, env(safe-area-inset-bottom)); overflow-x: auto; scrollbar-width: none; }
   #cast button:first-child { margin-left: auto; } #cast button:last-child { margin-right: auto; }
   #tools { right: 8px; top: max(16px, env(safe-area-inset-top)); flex-direction: column; align-items: stretch; }
-  #acts { display: contents; }
+  #acts { left: 0; right: 0; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 52px); overflow-x: auto; scrollbar-width: none; }
+  #acts button { min-height: 36px; padding: 5px 13px; font-size: 14px; } #acts button:first-child { margin-left: auto; } #acts button:last-child { margin-right: auto; }
+  .studio #acts { right: 380px; bottom: 16px; }
   button { flex: none; min-height: 42px; padding: 8px 16px; border: 1px solid #ffffff2e; border-radius: 8px; background: #1a1218a6; color: #fff; font: inherit; cursor: pointer; }
   button:hover { background: #33242ed0; }
   button:disabled { opacity: .6; cursor: default; }
@@ -51,13 +53,14 @@
   .slide { display: grid; grid-template-columns: 1fr auto; } .slide input { grid-column: 1 / -1; width: 100%; height: 26px; margin: 0; accent-color: #ff8fb8; } .slide output { color: #d9ccd4; font-variant-numeric: tabular-nums; }
   fieldset { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; } legend { padding: 0; margin-bottom: 6px; }
   fieldset button { min-height: 36px; padding: 6px 12px; background: #33272f; border-color: transparent; font-size: 14px; }
+  .group { flex-basis: 100%; margin-top: 6px; }
   .dot { width: 36px; padding: 0; border: 1px solid #ffffff40; border-radius: 50%; } input[type=color] { width: 52px; height: 36px; padding: 2px; border: 1px solid #ffffff40; border-radius: 6px; background: #171116; cursor: pointer; }
   .flag { display: flex; align-items: center; gap: 10px; min-height: 30px; cursor: pointer; } .flag input { width: 20px; height: 20px; accent-color: #ff8fb8; }
   #panel footer { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 12px 16px; border-top: 1px solid #ffffff1f; }
   #panel footer button { min-height: 38px; padding: 6px 4px; font-size: 14px; background: #33272f; border-color: transparent; } #save { grid-column: 1 / -1; background: #fff !important; color: #241a20; font-weight: 650; }
   @media (max-width: 760px) {
     #panel { inset: auto 0 0 0; width: auto; height: 56%; border-left: 0; border-top: 1px solid #ffffff1f; }
-    .studio #stage { width: 100%; height: 44%; } .studio #tools { display: none; } #busy { left: 10px; top: 10px; }
+    .studio #stage { width: 100%; height: 44%; } .studio #tools { display: none; } .studio #acts { right: 0; bottom: calc(56% + 8px); } #busy { left: 10px; top: 10px; }
     #panel header { grid-template-columns: 1fr 60px 92px; padding: 8px 12px 6px; } #panel header h2, #panel header .wide { display: none; } #panel header label { font-size: 12px; } #leave { order: 3; align-self: end; min-height: 38px; }
     #fields { padding: 12px; } #panel footer { display: flex; overflow-x: auto; scrollbar-width: none; padding: 8px 12px; } #panel footer button { padding: 6px 12px; white-space: nowrap; } #save { grid-column: auto; }
     #info { left: 18px; top: max(16px, env(safe-area-inset-top)); bottom: auto; width: calc(100vw - 150px); }
@@ -69,7 +72,8 @@
 <body>
 <canvas id="stage" aria-label="3D karakter"></canvas>
 <section id="info"><h1 id="name"></h1><p id="role"></p><p id="about"></p></section>
-<div class="bar" id="tools"><button id="open">Studio</button><div id="acts"></div><button id="face" aria-pressed="false">Yüz</button><button id="turn" aria-pressed="false">Döndür</button><button class="glb">GLB indir</button><button id="install" hidden>Yükle</button></div>
+<div class="bar" id="tools"><button id="open">Studio</button><button id="face" aria-pressed="false">Yüz</button><button id="turn" aria-pressed="false">Döndür</button><button class="glb">GLB indir</button><button id="install" hidden>Yükle</button></div>
+<div class="bar" id="acts" role="group" aria-label="Hareketler"></div>
 <nav class="bar" id="cast" aria-label="Karakterler"></nav>
 <aside id="panel" aria-label="Carmen 3D Studio">
   <header>

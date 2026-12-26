@@ -7,6 +7,7 @@ import { Rig } from './engine/wardrobe.js';
 import * as hair from './hair.js';
 import * as cl from './clothes.js';
 import { shade, tint } from './clothes.js';
+import * as fit from './outfits.js';
 import { soften, softParts } from './soft.js';
 
 const toHex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join(''), sum = c => c[0] + c[1] + c[2];
@@ -24,7 +25,7 @@ export function faceLook(s) {
   };
 }
 // The run is too wide a stride for these
-export const hasSkirt = s => (s.dress === 'none' ? s.bottom === 'etek' || s.bottom === 'kalem' : s.dress !== 'tulum');
+export const hasSkirt = s => (s.dress === 'none' ? s.bottom === 'etek' || s.bottom === 'kalem' || fit.isSkirt(s.bottom) : s.dress !== 'tulum' && fit.flowing(s.dress));
 
 export function build(s) {
   const m = new Sculpt(), rig = new Rig(), skin = hex(s.skin), c1 = hex(s.topC), c2 = hex(s.bottomC), inside = hex(s.innerC), shoe = hex(s.shoeC);
@@ -35,23 +36,24 @@ export function build(s) {
   // ---------- Joints for hair and cloth ----------
   if (['curly', 'half', 'loose'].includes(s.style)) { rig.backHair(); rig.frontHair(); }
   if (s.style === 'pony') hair.ponyRig(rig);
-  if (dress && dress !== 'tulum' || bottom === 'etek' || top === 'hirka') rig.skirt(10);
+  if (!fit.skirtRig(rig, s) && (['minielbise', 'triko'].includes(dress) || bottom === 'etek' || top === 'hirka')) rig.skirt(10);
 
   // ---------- Hair ----------
-  const base = hex(s.hair), dye = hex(s.streakC), H = { hair: base, deep: shade(base, 0.7), light: s.streaks ? dye : tint(shade(base, 1.12), 0.05), tip: s.streaks ? tint(dye, 0.35) : tint(shade(base, 1.25), 0.12) }, front = s.front;
+  const base = hex(s.hair), dye = hex(s.streakC), H = { hair: base, deep: shade(base, 0.7), light: s.streaks ? dye : tint(shade(base, 1.12), 0.05), tip: s.streaks ? tint(dye, 0.35) : tint(shade(base, 1.25), 0.12) }, front = s.front, covered = s.beret || s.hat !== 'none' && s.hat !== 'hale';
   let bun = null;
   if (s.style === 'pixie') hair.pixie(m, H, { front });
   else if (s.style === 'curly') hair.curly(m, rig, H, { front, low: 1.12 - s.len * 0.8 });
-  else if (s.style === 'bun') bun = hair.bun(m, H, { front, el: 26 });
-  else if (s.style === 'messy') bun = hair.bun(m, H, { messy: true, front, el: 48, size: 0.05 });
+  else if (s.style === 'bun') bun = hair.bun(m, H, { front, el: covered ? 4 : 26 });
+  else if (s.style === 'messy') bun = hair.bun(m, H, { messy: true, front, el: covered ? 4 : 48, size: 0.05 });
   else if (s.style === 'pony') hair.ponytail(m, rig, H, c1, { front });
-  else if (s.style === 'half') hair.halfUp(m, rig, H, { front, el: s.beret ? 6 : 22, ribbon: s.ribbon ? { main: c1, trim: GOLD } : null, curl: s.curl, low: 1.06 - s.len * 0.8 });
+  else if (s.style === 'half') hair.halfUp(m, rig, H, { front, el: covered ? 6 : 22, ribbon: s.ribbon ? { main: c1, trim: GOLD } : null, curl: s.curl, low: 1.06 - s.len * 0.8 });
   else hair.loose(m, rig, H, { curl: s.curl, front, low: 1.05 - s.len * 0.8 });
 
   // ---------- Skin ----------
-  const longSleeves = over || top === 'hirka' || top === 'kazak' || dress === 'triko';
-  addSkin(m, { skin, sleeve: longSleeves ? 0.42 : 0.07 }); addHands(m, skin, MAT.SKIN);
-  if (dress === 'minielbise' || top === 'askili') cl.shoulderSkin(m, skin); else cl.chestSkin(m, skin);
+  const longSleeves = over || top === 'hirka' || top === 'kazak' || dress === 'triko' || fit.covered(dress) || !dress && fit.LONG_SLEEVES.includes(top);
+  addSkin(m, { skin, sleeve: fit.suitSleeve(dress) ?? (longSleeves ? 0.42 : 0.07) }); addHands(m, skin, MAT.SKIN);
+  if (dress === 'minielbise' || top === 'askili' || fit.bareShoulders(s)) cl.shoulderSkin(m, skin); else cl.chestSkin(m, skin);
+  if (fit.isSwim(dress)) fit.body(m, skin); else if (top === 'crop' || top === 'dugumgomlek') fit.body(m, skin, 0.95); // bare waist
 
   // ---------- One piece ----------
   if (dress === 'minielbise') {
@@ -70,10 +72,11 @@ export function build(s) {
     cl.top(m, { main: c1, trim: shade(c1, 0.8) }, { neck: 'v', hem: 0.985, off: 0.011 });
     cl.both(k => wear.legband(m, k, c2, 0.15, 0.108, 0.023, MAT.CLOTH));
     wear.buttons(m, GOLD, 4, 1.08, 0.05);
-  }
+  } else if (dress) fit.suit(m, rig, s, { c1, c2, inside });
 
   // ---------- Bottoms ----------
-  const belted = top !== 'kazak' && top !== 'tisort';
+  const belted = !['kazak', 'tisort', 'gomlek', 'cizgili', 'bluz', 'ipekbluz', 'yelek'].includes(top);
+  if (bottom) fit.bottom(m, rig, s, { c2, belted });
   if (bottom === 'tayt') cl.trousers(m, c2, { top: 1.02, off: 0.004, hem: 0.1 });
   if (bottom === 'kot') {
     cl.trousers(m, c2, { top: 1.0, off: 0.007, hem: 0.105, loose: y => (s.shoe === 'boots' ? -0.003 * smooth(0.45, 0.35, y) : 0.006 * smooth(0.45, 0.2, y)), waist: belted ? { main: hex('#5b3a28'), trim: SILVER } : undefined });
@@ -87,14 +90,14 @@ export function build(s) {
     const blot = p => { for (let k = 0; k < 26; k++) { const r = n => { const v = Math.sin((k + 1) * n) * 43758.5; return v - Math.floor(v); }, q = [(r(12.9) - 0.5) * 0.34, 0.2 + r(78.2) * 0.72, r(37.7) > 0.25 ? 0.09 : -0.1]; if (Math.hypot(p[0] - q[0], p[1] - q[1], (p[2] - q[2]) * 0.4) < 0.011 + r(5.3) * 0.014) return dots[k % 5]; } return c2; };
     cl.trousers(m, s.paint ? blot : c2, { top: 1.055, off: 0.009, hem: 0.12, loose: y => 0.008 * smooth(0.85, 0.5, y) });
     cl.shell(m, { arc: [Math.PI - 0.62, Math.PI + 0.62], lo: 1.03, hi: 1.15, off: 0.0155, vs: [0, 0.4, 0.86, 0.8601, 1], nu: 14, thick: 0.004, color: (u, v) => (v > 0.86 ? deep : c2) });
-    cl.shell(m, { arc: [-0.62, 0.62], lo: 1.03, hi: 1.272, off: 0.0155, us: [0, 0.05, 0.0501, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9499, 0.95, 1], vs: [0, 0.2, 0.4, 0.6, 0.8, 0.92, 0.9201, 1], thick: 0.004, lining: deep, color: (u, v) => (v > 0.92 || u < 0.0501 || u >= 0.9499 ? deep : c2) });
+    cl.shell(m, { arc: [-0.62, 0.62], lo: 1.03, hi: 1.302, off: 0.0155, us: [0, 0.05, 0.0501, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9499, 0.95, 1], vs: [0, 0.2, 0.4, 0.6, 0.8, 0.92, 0.9201, 1], thick: 0.004, lining: deep, color: (u, v) => (v > 0.92 || u < 0.0501 || u >= 0.9499 ? deep : c2) });
     cl.shell(m, { arc: [-0.3, 0.3], lo: 1.12, hi: 1.205, off: 0.02, nu: 8, vs: [0, 0.3, 0.6, 0.85, 0.8501, 1], thick: 0.003, color: (u, v) => (v > 0.85 ? deep : tint(c2, 0.08)) });
-    cl.straps(m, deep, { x: 0.064, x1: 0.045, bow: 0.035, wide: 0.0125, off: 0.0165, y: 1.262, a0: 0, a1: Math.PI + 1.0 });
-    cl.both(k => { wear.legband(m, k, tint(c2, 0.35), 0.17, 0.118, 0.024, MAT.CLOTH); wear.gem(m, wear.chest(k * 0.064, 1.256, 0.023), [0.0075, 0.0075, 0.0035], GOLD, () => [2, 1], MAT.METAL); });
+    cl.straps(m, deep, { x: 0.064, x1: 0.045, bow: 0.035, wide: 0.0125, off: 0.0165, y: 1.292, a0: 0, a1: Math.PI + 1.0 });
+    cl.both(k => { wear.legband(m, k, tint(c2, 0.35), 0.17, 0.118, 0.024, MAT.CLOTH); wear.gem(m, wear.chest(k * 0.064, 1.286, 0.023), [0.0075, 0.0075, 0.0035], GOLD, () => [2, 1], MAT.METAL); });
   }
 
   // ---------- Tops; under a bib or a high skirt they are tucked in ----------
-  const tucked = ['salopet', 'etek', 'kalem'].includes(bottom), tuck = bottom === 'salopet' ? 1.03 : 1.0, rib = shade(c1, 0.82);
+  const tucked = ['salopet', 'etek', 'kalem', 'kumas', 'palazzo'].includes(bottom) || fit.isSkirt(bottom), tuck = bottom === 'salopet' ? 1.03 : 1.0, rib = shade(c1, 0.82);
   if (top === 'tisort') { cl.top(m, { main: c1, trim: shade(c1, 0.88) }, { neck: 'crew', hem: tucked ? tuck : 0.955, off: tucked ? 0.007 : 0.0135 }); cl.sleeves(m, { main: c1, trim: shade(c1, 0.88) }, { to: 0.15, off: 0.0115, loose: 0.004, cuff: 0.9 }); }
   if (top === 'askili') { cl.top(m, { main: c1, trim: shade(c1, 0.85) }, { neck: 'strap', hem: bottom === 'salopet' ? 1.03 : 0.99, off: 0.006 }); cl.straps(m, shade(c1, 0.85), { off: 0.006, x: 0.078 }); }
   if (top === 'kazak') { cl.top(m, { main: c1, trim: rib }, { neck: 'crew', hem: tucked ? tuck : 0.962, off: tucked ? 0.0075 : 0.0175 }); cl.sleeves(m, { main: c1, trim: rib }, { to: 0.466, off: 0.0115, loose: 0.007, cuff: 0.88 }); wear.collar(m, { main: inside, trim: inside, inner: inside }, { gap: 0.32, top: 1.462, flare: 0.016 }); }
@@ -108,25 +111,31 @@ export function build(s) {
     if (!leather) wear.gem(m, wear.chest(0.0, 1.112, 0.027), [0.0075, 0.0075, 0.004], GOLD, () => [1, 0.5, 2, 0.5], MAT.METAL);
   }
 
+  if (top) fit.top(m, s, { c1, inside, tucked, tuck });
+
   // ---------- Legs and shoes ----------
   const skirted = hasSkirt(s), hose = skirted && s.tights;
-  if (skirted) { if (hose) cl.stockings(m, HOSE); else cl.bareLegs(m, skin); }
+  if (dress === 'doktorkost'); else if (skirted || bottom === 'sort' || fit.isSwim(dress)) { if (hose) cl.stockings(m, HOSE); else cl.bareLegs(m, skin); }
   if (s.shoe === 'sneakers') cl.sneakers(m, { main: shoe, sole: WHITE, accent: c1 });
+  if (s.shoe === 'bare') cl.bareFeet(m, hose ? HOSE : skin);
+  if (s.shoe === 'terlik') cl.flipFlops(m, shoe, hose ? HOSE : skin);
   if (s.shoe === 'heels') cl.heels(m, { main: shoe, skin: hose ? HOSE : skin });
   if (s.shoe === 'boots') cl.both(k => {
-    const loose = dress === 'tulum' || ['salopet', 'tayt', 'deri'].includes(bottom);
-    if (loose) wear.shoe(m, k, { main: shoe, sole: shade(shoe, 0.5) }); else wear.boot(m, k, { main: shoe, trim: shade(shoe, 1.5), cuff: shoe, sole: shade(shoe, 0.5) }, { top: skirted ? 0.4 : 0.25, dip: 0.01, strap: !skirted });
+    const loose = dress === 'tulum' || dress === 'doktorkost' || ['salopet', 'tayt', 'deri', 'kumas', 'palazzo', 'esofman'].includes(bottom);
+    if (loose) wear.shoe(m, k, { main: shoe, sole: shade(shoe, 0.5) }); else wear.boot(m, k, { main: shoe, trim: shade(shoe, 1.5), cuff: shoe, sole: shade(shoe, 0.5) }, { top: skirted ? 0.4 : bottom === 'sort' ? 0.2 : 0.25, dip: 0.01, strap: !skirted });
   });
 
   // ---------- Accessories ----------
   if (s.glasses) cl.glasses(m, hex('#3a2c34'), s.gap);
   if (s.hoops) cl.hoops(m, GOLD, 0.016); else if (s.studs) cl.studs(m, GOLD);
   if (s.choker) cl.choker(m, INK);
-  if (s.necklace) cl.necklace(m, GOLD, over ? hex('#a3203c') : hex('#e7c26c'), dress === 'triko' || top === 'kazak' || top === 'tisort' ? { low: 1.33, off: 0.022 } : dress === 'tulum' ? { off: 0.013 } : {});
+  if (s.necklace) cl.necklace(m, GOLD, over ? hex('#a3203c') : hex('#e7c26c'), dress === 'triko' || top === 'kazak' || top === 'tisort' ? { low: 1.33, off: 0.022 } : fit.SUITS[dress] || ['gomlek', 'cizgili', 'bluz', 'dugumgomlek', 'yelek', 'ipekbluz'].includes(top) ? { off: 0.019 } : dress === 'tulum' ? { off: 0.013 } : {});
   if (s.bracelet && !longSleeves) { cl.cuff(m, -1, GOLD, 0.432, 0.438); cl.cuff(m, -1, GOLD, 0.446, 0.452); }
   if (s.clip) cl.hairpins(m, hex('#7fb4f0'), 1, 0.02);
   if (s.pins) cl.hairpins(m, GOLD);
-  if (s.beret) cl.beret(m, hex('#6d1230'));
+  if (s.hat !== 'none') fit.hat(m, s.hat, { c1, c2 });
+  if (s.wings !== 'none') fit.wings(m, s.wings);
+  if (s.beret && s.hat === 'none') cl.beret(m, hex('#6d1230'));
   if (s.camera) cl.camera(m, { main: INK, trim: SILVER });
   if (s.tools) { cl.toolBelt(m, { main: hex('#8a5a34'), trim: hex('#6b4326'), metal: GOLD }, s.hip); if (bun) cl.pencil(m, bun); }
 

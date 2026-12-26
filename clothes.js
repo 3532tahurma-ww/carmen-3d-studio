@@ -12,7 +12,7 @@ export const tint = (c, k) => c.map(v => lerp(v, 1, k));
 const deg = a => { const t = abs(((a / (PI * 2) + 0.5) % 1 + 1) % 1 - 0.5) * 360; return t; }; // 0 front, 180 back
 const both = f => { for (const s of [1, -1]) f(s); };
 
-const LEFT = leg(1), RIGHT = leg(-1), pelvis = p => smin(torso(p), Math.min(LEFT(p), RIGHT(p)), 0.035);
+const LEFT = leg(1), RIGHT = leg(-1); export const pelvis = p => smin(torso(p), Math.min(LEFT(p), RIGHT(p)), 0.035);
 // Radius around the hips and both legs together, as if a band were stretched around them
 export function around(a, y, off) {
   const c = [0, Math.max(0.9, y), -0.008], hips = reach(pelvis, c, [sin(a), 0, cos(a)], off, 0.32);
@@ -50,9 +50,9 @@ export const chestSkin = (m, skin) => shell(m, { lo: 1.2, hi: 1.43, off: 0.0005,
 
 export const NECK = {
   crew: () => 1.436, high: () => 1.478,
-  scoop: t => 1.335 + 0.062 * smooth(25, 75, t) + 0.036 * smooth(75, 125, t),
-  v: t => 1.315 + 0.12 * smooth(0, 62, t),
-  strap: t => 1.318 + 0.012 * smooth(10, 45, t) - 0.03 * smooth(60, 100, t) + 0.01 * smooth(120, 170, t),
+  scoop: t => 1.355 + 0.062 * smooth(25, 75, t) + 0.036 * smooth(75, 125, t),
+  v: t => 1.35 + 0.085 * smooth(0, 62, t),
+  strap: t => 1.35 + 0.012 * smooth(10, 45, t) - 0.055 * smooth(45, 90, t) + 0.01 * smooth(120, 170, t),
 };
 const EDGED = [0, 0.02, 0.045, 0.0451, 0.12, 0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.67, 0.74, 0.8, 0.85, 0.89, 0.92, 0.945, 0.965, 0.9651, 0.985, 1];
 export function top(m, { main, trim = main, inner = shade(main, 0.75) }, { neck = 'crew', hem = 0.96, off = 0.009, mat = MAT.CLOTH } = {}) {
@@ -62,7 +62,7 @@ export function sleeves(m, { main, trim = main, inner = shade(main, 0.75) }, { t
   both(s => wear.sleeve(m, s, { main, trim, inner }, { from: -0.045, to, edge: cuff, off: v => off + loose * sin(PI * Math.min(1, v * 1.04)) - (to > 0.3 ? 0.003 * smooth(0.85, 1, v) : 0) }));
 }
 // Thin straps over the shoulders. a0, a1: angles in the side plane, 0 is straight ahead
-export function straps(m, color, { x = 0.074, wide = 0.0075, off = 0.009, a0 = 0.05, a1 = PI - 0.05, y = 1.31, x1 = x, bow = 0, mat = MAT.CLOTH } = {}) {
+export function straps(m, color, { x = 0.074, wide = 0.0075, off = 0.009, a0 = 0.05, a1 = PI - 0.05, y = 1.342, x1 = x, bow = 0, mat = MAT.CLOTH } = {}) {
   both(s => m.sheet({
     nu: 3, nv: 30, thick: 0.003, ref: [s * x, 1.28, -0.01], color, mat, w: W.torso,
     f: (u, v) => { const a = lerp(a0, a1, v), c = [s * (lerp(x, x1, v) + bow * Math.max(0, sin(a)) ** 1.5) + (u - 0.5) * wide * 2, y, -0.01], d = [0, sin(a), cos(a)]; return add(c, d, reach(torso, c, d, off, 0.4)); },
@@ -98,9 +98,9 @@ export function jacket(m, rig, { main, trim = main, inner, mat = MAT.CLOTH }, { 
 // ---------- Skirts ----------
 
 // Falls from the waist, clear of the legs. `tight` follows the thighs instead of the springy bones
-export function skirt(m, rig, { main, trim = main, inner = shade(main, 0.6) }, { hem, flare = 0.1, off = 0.012, pleats = 12, fold = 0.05, tight = false }) {
+export function skirt(m, rig, { main, trim = main, inner = shade(main, 0.6) }, { hem, flare = 0.1, off = 0.012, pleats = 12, fold = 0.05, tight = false, mat = MAT.CLOTH }) {
   m.sheet({
-    nu: 96, closed: true, thick: 0.004, lining: inner, vs: [0, 0.06, 0.12, 0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92, 0.9201, 1], color: (u, v) => (v > 0.92 ? trim : main),
+    nu: 96, mat, closed: true, thick: 0.004, lining: inner, vs: [0, 0.06, 0.12, 0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92, 0.9201, 1], color: (u, v) => (v > 0.92 ? trim : main),
     f: (u, v) => { const a = u * PI * 2, y = lerp(1.025, val(hem, a), v), r = (around(a, y, off + 0.012 * smooth(0, 0.5, v)) + flare * smooth(0.05, 1.3, v)) * (1 + fold * v * cos(a * pleats)); return [sin(a) * r, y, -0.006 + cos(a) * r]; },
     w: (p, u) => {
       if (!tight) return rig.skirtWeights(u, p[1]);
@@ -112,7 +112,7 @@ export function skirt(m, rig, { main, trim = main, inner = shade(main, 0.6) }, {
 
 // ---------- Trousers ----------
 
-const legsWeights = p => {
+export const legsWeights = p => {
   const y = p[1];
   if (y > 0.97) return W.torso(p);
   const hip = smooth(0.84, 0.97, y), l = smooth(-0.035, 0.035, p[0]), shin = 1 - smooth(0.43, 0.54, y), foot = 1 - smooth(0.06, 0.13, y), n = p[0] > 0 ? 'L' : 'R';
@@ -138,6 +138,26 @@ export function sneakers(m, { main, sole, accent }) {
     m.solid(f, [x - 0.06, 0.01, -0.09], [x + 0.06, 0.125, 0.155], 0.0055, { color: p => (p[2] > 0.085 ? sole : p[2] < -0.05 && p[1] > 0.07 ? accent : main), mat: MAT.CLOTH, w });
     m.solid(p => { const q = f([p[0], Math.max(0.034, p[1]), p[2]]) - 0.005; return Math.max(q, p[1] - 0.029, 0.0005 - p[1]); }, [x - 0.06, -0.008, -0.09], [x + 0.06, 0.038, 0.155], 0.0055, { color: sole, mat: MAT.CLOTH, w });
     for (let k = 0; k < 4; k++) { const z = 0.018 + k * 0.016, y = 0.094 - k * 0.0085; rod(m, [[x - 0.018, y - 0.006, z], [x, y + 0.002, z + 0.002], [x + 0.018, y - 0.006, z]], 0.0026, sole, w, MAT.CLOTH, () => [x, 0.03, z], 6); }
+  });
+}
+export function bareFeet(m, skin) {
+  both(s => {
+    const x = s * 0.073, toes = [0, 1, 2, 3, 4].map(k => { const a = x + s * (-0.024 + 0.0128 * k), r = 0.0115 - (k ? 0.0022 + k * 0.0004 : 0); return [[a, 0.017, 0.082 - k * 0.003], [a + s * 0.001, r + 0.001, 0.114 - k ** 1.35 * 0.0048], r]; });
+    const f = p => {
+      let d = smin(cone(p, [x, 0.1, -0.02], [x, 0.05, -0.022], 0.032, 0.031), ellipsoid(p, [x, 0.03, -0.038], [0.03, 0.031, 0.036]), 0.02);
+      d = smin(d, cone(p, [x, 0.058, -0.008], [x + s * 0.002, 0.026, 0.068], 0.032, 0.02), 0.03); d = smin(d, ellipsoid(p, [x + s * 0.002, 0.02, 0.066], [0.038, 0.019, 0.034]), 0.02);
+      for (const [a, b, r] of toes) d = Math.min(d, smin(d, cone(p, a, b, r, r), 0.006));
+      return Math.max(d, 0.001 - p[1]);
+    };
+    m.solid(f, [x - 0.055, -0.006, -0.085], [x + 0.055, 0.125, 0.14], 0.0042, { color: skin, mat: MAT.SKIN, w: footW(s) });
+  });
+}
+export function flipFlops(m, color, skin) {
+  bareFeet(m, skin);
+  both(s => {
+    const x = s * 0.073, w = footW(s), sole = p => Math.max(smin(ellipsoid([p[0], 0, p[2]], [x + s * 0.002, 0, 0.066], [0.046, 1, 0.066]), ellipsoid([p[0], 0, p[2]], [x, 0, -0.03], [0.036, 1, 0.055]), 0.04), abs(p[1] - 0.004) - 0.0055);
+    m.solid(sole, [x - 0.06, -0.008, -0.1], [x + 0.06, 0.018, 0.145], 0.0045, { color: shade(color, 0.8), mat: MAT.CLOTH, w });
+    for (const k of [-1, 1]) rod(m, [[x - s * 0.017, 0.022, 0.094], [x - s * 0.012 + k * 0.014, 0.043, 0.07], [x + k * 0.031, 0.036, 0.036], [x + k * 0.034, 0.008, 0.012]], 0.0042, color, w, MAT.CLOTH, () => [x, 0.01, 0.04], 16);
   });
 }
 export function heels(m, { main, skin }) {

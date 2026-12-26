@@ -3,7 +3,8 @@ import { clamp, ease, lerp, lookAt, mul, norm, perspective, rng, smooth } from '
 import { Renderer } from './engine/gl.js';
 import { Actor } from './engine/actor.js';
 import { FACE, faceTextures } from './engine/face.js';
-import { hex } from './engine/sculpt.js';
+import { MAT, Sculpt, hex, cone, smax } from './engine/sculpt.js';
+import { ROUND, SEAT } from './engine/moves.js';
 import { faceLook, hasSkirt } from './person.js';
 import { expand } from './spec.js';
 import { CAST } from './cast.js';
@@ -15,7 +16,7 @@ const STORY = CAST.map(({ look, ...c }) => ({ ...c, spec: expand(c.id, look) }))
 let mine = load(), draft = null, studio = null;
 const people = () => [...STORY, ...mine], person = id => (id === DRAFT ? draft : people().find(p => p.id === id)), tone = p => p.col || p.spec.topC;
 const FOV = 38 * Math.PI / 180, LAYOUT = [3, 3, 2, 4, 4, 4], lin = c => c.map(v => v ** 2.2);
-const ACTIONS = [['own', 'Duruş'], ['idle', 'Rahat'], ['walk', 'Yürü'], ['run', 'Koş'], ['wave', 'El salla']], TIMES = { wave: 1.9, hip: 5, clasp: 5, hipLeft: 5 };
+const ACTIONS = [['own', 'Duruş'], ['idle', 'Rahat'], ['walk', 'Yürü'], ['run', 'Koş'], ['sit', 'Otur'], ['bend', 'Eğil'], ['dance', 'Dans et'], ['spin', 'Piruet'], ['curtsy', 'Reverans'], ['hair', 'Saçını düzelt'], ['think', 'Düşün'], ['wave', 'El salla']];
 const view = { yaw: 0.35, spin: 0, zoom: 0, want: 0, rise: 0 }, figures = {};
 let r, shown = '', action = 'own', time = 0, last = 0, clock = 0, auto = false;
 
@@ -77,11 +78,21 @@ async function redraw() {
 
 // ---------- Drawing ----------
 
+// The stool for sitting: a round cushion on four legs, turned and scaled with her
+let stool = null;
+function stoolMesh() {
+  const m = new Sculpt(), top = SEAT[1], one = () => [0, 1], pad = p => { const r = Math.hypot(p[0], p[2]) - 0.185, y = Math.abs(p[1] - top + 0.035) - 0.02; return Math.hypot(Math.max(r + 0.015, 0), Math.max(y, 0)) + Math.min(Math.max(r + 0.015, y), 0) - 0.015; };
+  const legs = p => { const q = [Math.abs(p[0]), p[1], Math.abs(p[2])]; return smax(cone(q, [0.1, top - 0.05, 0.1], [0.135, 0.01, 0.135], 0.013, 0.009), -p[1], 0.004); };
+  m.solid(pad, [-0.21, top - 0.09, -0.21], [0.21, top + 0.02, 0.21], 0.008, { color: [0.93, 0.88, 0.86], mat: MAT.CLOTH, w: one }); m.solid(legs, [-0.16, -0.01, -0.16], [0.16, top - 0.03, 0.16], 0.007, { color: [0.45, 0.3, 0.22], mat: MAT.CLOTH, w: one });
+  const { data, index } = m.finish(); return r.mesh({ data, layout: LAYOUT, index });
+}
+function stoolBones(k, S) { const c = Math.cos(view.yaw) * S * k, s = Math.sin(view.yaw) * S * k, z = SEAT[2] * S; return new Float32Array([c, 0, s, Math.sin(view.yaw) * z, 0, S * k, 0, 0, -s, 0, c, Math.cos(view.yaw) * z]); }
+
 function resize() { const k = Math.min(2, devicePixelRatio || 1), c = r.canvas; r.resize(Math.max(1, Math.round(c.clientWidth * k)), Math.max(1, Math.round(c.clientHeight * k)), 4, 16); }
 function step(g, dt) {
   const name = action === 'own' ? g.act : action, moving = { walk: 1.35, run: 4.6 }[name] || 0;
   clock += dt;
-  const act = TIMES[name] ? { name, t: clock / TIMES[name] % 1 } : null;
+  const act = ROUND[name] ? { name, t: clock / ROUND[name] % 1 } : null;
   g.actor.update(dt, { x: 0, y: 0, z: 0, yaw: view.yaw, mode: 'ground', speed: moving, vy: 0, act });
 }
 function draw(g) {
@@ -92,7 +103,8 @@ function draw(g) {
     uSun: norm([0.5, 0.55, 0.72]), uSunCol: [1.36, 1.25, 1.12], uSkyCol: [0.46, 0.49, 0.56], uGndCol: [0.3, 0.29, 0.3], uFogCol: col.map(v => 0.5 + v * 0.42), uTopCol: col.map(v => 0.13 + v * 0.36),
     uNight: 0, uFar: 1e5, uTime: time, uStudio: 1, uEye: eye, uView: mul(perspective(FOV, aspect, 0.05, 40), V), uRight: [t * aspect, 0, 0], uUp: [0, -f[2] * t, f[1] * t], uFwd: f,
   });
-  const body = variant => { r.use('actor', variant); r.set({ uBones: g.actor.palette, uFace: g.face, uExpr: g.actor.face, uCam: eye, uLine: 0.9, uHeadUp: g.actor.axes('head')[1], uGlow: [0, 0, 0, 0], uGone: 0 }); r.draw(g.mesh); };
+  const sits = g.actor.sitting; if (sits) stool ||= stoolMesh();
+  const body = variant => { r.use('actor', variant); if (sits) { r.set({ uBones: stoolBones(smooth(0, 0.6, sits), S), uFace: g.face, uExpr: 0, uCam: eye, uLine: 0.9, uHeadUp: [0, 1, 0], uGlow: [0, 0, 0, 0], uGone: 0 }); r.draw(stool); } r.set({ uBones: g.actor.palette, uFace: g.face, uExpr: g.actor.face, uCam: eye, uLine: 0.9, uHeadUp: g.actor.axes('head')[1], uGlow: [0, 0, 0, 0], uGone: 0 }); r.draw(g.mesh); };
   r.begin(); r.cull('back'); body(''); r.cull('front'); r.recede(true); body('LINE'); r.recede(false); r.cull(null); r.sky(); r.finish(1);
 }
 function frame(now) {
@@ -107,7 +119,7 @@ function frame(now) {
 
 // ---------- Page ----------
 
-function settle(g) { g.actor.sim = null; for (let k = 0; k < 50; k++) step(g, 1 / 60); }
+function settle(g) { g.actor.sim = null; for (let k = 0; k < 90; k++) step(g, 1 / 60); }
 function dressed(g) { $('[data-act=run]').hidden = g.skirt; if (g.skirt && action === 'run') chooseAction('walk'); settle(g); }
 async function show(id) {
   shown = id; const c = person(id);
@@ -200,7 +212,7 @@ function start() {
   const first = location.hash.slice(1); show(first !== DRAFT && person(first) ? first : STORY[0].id);
   for (const { id } of people()) make(id).catch(e => console.error(id, e));
   requestAnimationFrame(frame);
-  window.room = { tidy, toGlb, person, get draft() { return draft; }, get mine() { return mine; }, get idle() { return !working; }, get studio() { return studio; }, sculpt, STORY, view, figures, show, chooseAction, make, shot(id, a, yaw, zoom) { shown = person(id) ? id : STORY[0].id; chooseAction(a); Object.assign(view, { yaw, zoom, want: zoom, rise: 0, spin: 0 }); settle(figures[id]); figures[id].actor.face = 0; draw(figures[id]); return r.canvas.toDataURL('image/png'); } };
+  window.room = { tidy, toGlb, person, get draft() { return draft; }, get mine() { return mine; }, get idle() { return !working; }, get studio() { return studio; }, sculpt, STORY, view, figures, show, chooseAction, make, still(id, a, secs, yaw) { shown = id; chooseAction(a); Object.assign(view, { yaw, zoom: 0, want: 0, rise: 0, spin: 0 }); const g = figures[id]; g.actor.sim = null; for (let k = secs * 60 + 1; k > 0; k--) step(g, 1 / 60); g.actor.face = 0; draw(g); return r.canvas.toDataURL('image/png'); }, shot(id, a, yaw, zoom) { shown = person(id) ? id : STORY[0].id; chooseAction(a); Object.assign(view, { yaw, zoom, want: zoom, rise: 0, spin: 0 }); settle(figures[id]); figures[id].actor.face = 0; draw(figures[id]); return r.canvas.toDataURL('image/png'); } };
 }
 install();
 try { start(); } catch (e) { console.error(e); $('#wait').textContent = `3D açılamadı: ${e.message}`; }

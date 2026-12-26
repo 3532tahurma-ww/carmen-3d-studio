@@ -3,19 +3,21 @@ import { add, clamp, lerp, norm, qconj, qmul, qrot, sub } from './engine/math.js
 import { MAT, VERTEX, hex } from './engine/sculpt.js';
 import { B, BONES } from './engine/body.js';
 import { Actor } from './engine/actor.js';
+import { ROUND } from './engine/moves.js';
 
 const FPS = 30, lin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const FINISH = { [MAT.SKIN]: ['Skin', 0.85, 0], [MAT.CLOTH]: ['Cloth', 0.92, 0], [MAT.HAIR]: ['Hair', 0.5, 0], [MAT.METAL]: ['Metal', 0.3, 1], [MAT.FACE]: ['Head', 0.85, 0], [MAT.GEM]: ['Gem', 0.15, 0], [MAT.LEATHER]: ['Leather', 0.42, 0], face: ['Face', 0.85, 0] };
 // act: gesture, speed: m/s, round: seconds until it repeats, before: seconds to settle first
 const MOVES = {
   Idle: { speed: 0, round: 1 / 0.24, before: 10.6 }, Walk: { speed: 1.35, round: 1.17 / 1.35, before: 4 }, Run: { speed: 4.6, round: 2.4 / 4.6, before: 4 },
-  Wave: { act: 'wave', speed: 0, round: 1.9, before: 3.8 }, Pose: { speed: 0, round: 5, before: 5 },
+  Pose: { speed: 0, round: 5, before: 5 },
+  ...Object.fromEntries(['wave', 'sit', 'bend', 'curtsy', 'dance', 'spin', 'think', 'hair'].map(act => [act[0].toUpperCase() + act.slice(1), { act, speed: 0, round: ROUND[act], before: ROUND[act] }])),
 };
 const sided = name => name.replace(/([LR])$/, '_$1');
 
 function joints(rig) {
   const out = BONES.map(([name, parent]) => ({ name: sided(name), parent: parent ? B[parent] : -1 }));
-  for (const c of rig.chains) for (let i = 0; i < c.points.length - 1; i++) out[c.first + i] = { name: `${c.name}_${i + 1}`, parent: i ? c.first + i - 1 : B[c.parent] };
+  for (const c of rig.chains) for (let i = 0; i < c.points.length - 1; i++) out[c.first + i] = { name: `${c.name}_${i + 1}`, parent: i ? c.first + i - 1 : B[c.parent], moves: !i && c.parent === 'hips' };
   rig.soft.forEach((p, k) => { out[rig.first + k] = { name: sided(p.name), parent: B[p.parent], moves: true }; });
   out[0].moves = true;
   return out;
@@ -94,7 +96,7 @@ export function pack({ data, index, rig }, spec, png, name, { run = true } = {})
     const keys = record(rig, spec, J, label === 'Pose' ? { ...m, act: spec.pose } : m), input = put(new Float32Array(keys.map((_, k) => k / (keys.length - 1) * m.round)), 'SCALAR', 1, { bounds: true }), samplers = [], channels = [];
     const track = (node, path, a, type, wide) => { samplers.push({ input, output: put(new Float32Array(a), type, wide), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node, path } }); };
     J.forEach((j, i) => {
-      if (!j.moves || !i) track(i + 1, 'rotation', keys.flatMap(k => k[i].r), 'VEC4', 4);
+      track(i + 1, 'rotation', keys.flatMap(k => k[i].r), 'VEC4', 4);
       if (j.moves) track(i + 1, 'translation', keys.flatMap(k => k[i].t), 'VEC3', 3);
     });
     return { name: label, samplers, channels };

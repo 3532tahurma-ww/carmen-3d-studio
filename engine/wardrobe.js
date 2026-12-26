@@ -48,7 +48,7 @@ export class Rig {
   skirtWeights(u, y) {
     const n = this.ring, x = ((u % 1) + 1) % 1 * n, a = Math.floor(x) % n, b = (a + 1) % n, t = x - Math.floor(x), hip = smooth(0.93, 1.0, y), at = k => this.by[`skirt${k}`].first;
     if (hip > 0) return [B.hips, hip, at(a), (1 - hip) * (1 - t), at(b), (1 - hip) * t];
-    let i = 0, low = 1 - smooth(0.76, 0.88, y);
+    let i = 0, low = 1 - smooth(this.falls[1] - 0.09, this.falls[1] + 0.03, y);
     if (this.falls.length > 3) { // long skirts have more joints
       const f = this.falls, m = k => (f[k] + f[k + 1]) / 2; low = 0; i = f.length - 2;
       for (let k = 0; k < f.length - 2; k++) if (y > m(k + 1)) { i = k; low = clamp((m(k) - y) / (m(k) - m(k + 1))); break; }

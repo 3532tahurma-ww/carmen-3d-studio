@@ -1,6 +1,7 @@
 // A character as one flat list of choices ("spec"). The studio edits it, person.js sculpts it.
 // expand() makes a spec out of a story character's look (traits, colours, outfit).
 import { clamp } from './engine/math.js';
+import { BOTTOMS, HATS, SUITS, TOPS, WINGS, preset } from './outfits.js';
 
 const range = (min, max, def) => ({ kind: 'range', min, max, def }), pick = (def, options) => ({ kind: 'pick', def, options }), color = (def, swatches) => ({ kind: 'color', def, swatches }), flag = () => ({ kind: 'flag', def: false });
 export const SKINS = ['#fbe6dc', '#f6d5c1', '#e0b48c', '#d59c74', '#a86f4c', '#7d4d36'];
@@ -15,7 +16,8 @@ export const SHAPES = {
 const PLAIN = { jaw: 1, chin: 0, chinW: 1.7, corner: 0.003, cheek: 1, mouthY: 0 };
 export const shapeOf = name => ({ ...PLAIN, ...SHAPES[name] });
 
-// tab -> [field, label, type]
+const suits = (k, group) => Object.entries(SUITS).filter(([, o]) => (o.k || 0) === k).map(([id, o]) => [id, o.n, group]);
+// tab -> [field, label, type]; a third entry in an option starts a group
 export const FIELDS = {
   Yüz: [
     ['shape', 'Yüz şekli', pick('Oval', [['Oval', 'Oval'], ['Round', 'Yuvarlak'], ['Heart', 'Kalp'], ['Square', 'Kare'], ['Diamond', 'Elmas'], ['Long', 'Uzun']])],
@@ -27,7 +29,7 @@ export const FIELDS = {
     ['makeup', 'Makyaj', pick('light', [['none', 'Yok'], ['light', 'Hafif'], ['heavy', 'Belirgin']])], ['freckles', 'Çil', flag()], ['mole', 'Ben', flag()],
   ],
   Vücut: [
-    ['bust', 'Göğüs', range(0.8, 1.28, 1)], ['waist', 'Bel', range(0.88, 1.16, 1)], ['hip', 'Kalça', range(0.85, 1.26, 1)], ['thigh', 'Bacak', range(0.86, 1.2, 1)], ['height', 'Boy', range(0.92, 1.08, 1)], ['flex', 'Beden fiziği (genel)', range(0, 1.5, 1)], ['flexBust', 'Göğüs esnemesi', range(0, 1.5, 1)], ['flexHip', 'Kalça esnemesi', range(0, 1.5, 1)], ['flexThigh', 'Bacak esnemesi', range(0, 1.5, 1)], ['flexBelly', 'Karın esnemesi', range(0, 1.5, 1)],
+    ['bust', 'Göğüs', range(0.8, 1.28, 1)], ['bustY', 'Göğüs yüksekliği', range(-0.02, 0.016, 0)], ['waist', 'Bel', range(0.88, 1.16, 1)], ['hip', 'Kalça', range(0.85, 1.26, 1)], ['thigh', 'Bacak', range(0.86, 1.2, 1)], ['height', 'Boy', range(0.92, 1.08, 1)], ['flex', 'Beden fiziği (genel)', range(0, 1.5, 1)], ['flexBust', 'Göğüs esnemesi', range(0, 1.5, 1)], ['flexHip', 'Kalça esnemesi', range(0, 1.5, 1)], ['flexThigh', 'Bacak esnemesi', range(0, 1.5, 1)], ['flexBelly', 'Karın esnemesi', range(0, 1.5, 1)],
     ['pose', 'Duruş', pick('hip', [['idle', 'Rahat'], ['hip', 'Sağ el belde'], ['hipLeft', 'Sol el belde'], ['clasp', 'Eller önde']])],
   ],
   Saç: [
@@ -36,13 +38,14 @@ export const FIELDS = {
     ['hair', 'Renk', color('#5d3b29', HAIRS)], ['len', 'Uzunluk', range(-0.16, 0.16, 0)], ['curl', 'Dalga', range(0.2, 2.8, 1)], ['streaks', 'Renkli tutam', flag()], ['streakC', 'Tutam rengi', color('#7f98bd', HAIRS)],
   ],
   Kıyafet: [
-    ['dress', 'Tek parça', pick('none', [['none', 'Yok'], ['minielbise', 'Askılı elbise'], ['triko', 'Triko elbise'], ['tulum', 'Tulum']])],
-    ['top', 'Üst', pick('tisort', [['tisort', 'Tişört'], ['askili', 'Askılı bluz'], ['kazak', 'Kazak'], ['hirka', 'Hırka'], ['blazer', 'Blazer'], ['dericeket', 'Deri ceket']])],
-    ['bottom', 'Alt', pick('kot', [['kot', 'Kot pantolon'], ['tayt', 'Tayt'], ['deri', 'Deri pantolon'], ['etek', 'Pileli etek'], ['kalem', 'Kalem etek'], ['salopet', 'Salopet']])],
-    ['shoe', 'Ayakkabı', pick('sneakers', [['sneakers', 'Spor'], ['heels', 'Topuklu'], ['boots', 'Bot']])],
+    ['dress', 'Tek parça', pick('none', [['none', 'Yok'], ['minielbise', 'Askılı elbise'], ['triko', 'Triko elbise'], ['tulum', 'Tulum'], ...suits(0), ...suits(2, 'Plaj'), ...suits(1, 'Kostüm')])],
+    ['top', 'Üst', pick('tisort', [['tisort', 'Tişört'], ['askili', 'Askılı bluz'], ['kazak', 'Kazak'], ['hirka', 'Hırka'], ['blazer', 'Blazer'], ['dericeket', 'Deri ceket'], ...TOPS])],
+    ['bottom', 'Alt', pick('kot', [['kot', 'Kot pantolon'], ['tayt', 'Tayt'], ['deri', 'Deri pantolon'], ['etek', 'Pileli etek'], ['kalem', 'Kalem etek'], ['salopet', 'Salopet'], ...BOTTOMS])],
+    ['shoe', 'Ayakkabı', pick('sneakers', [['sneakers', 'Spor'], ['heels', 'Topuklu'], ['boots', 'Bot'], ['terlik', 'Parmak arası terlik'], ['bare', 'Çıplak ayak']])],
     ['topC', 'Üst / elbise rengi', color('#c2185b')], ['bottomC', 'Alt / ikinci renk', color('#4f70a0')], ['innerC', 'İç bluz rengi', color('#f0eeec')], ['shoeC', 'Ayakkabı rengi', color('#24222a')], ['tights', 'Külotlu çorap', flag()],
   ],
   Aksesuar: [
+    ['hat', 'Şapka', pick('none', [['none', 'Yok'], ...HATS])], ['wings', 'Kanat', pick('none', [['none', 'Yok'], ...WINGS])],
     ['glasses', 'Gözlük', flag()], ['hoops', 'Halka küpe', flag()], ['studs', 'Küçük küpe', flag()], ['necklace', 'Kolye', flag()], ['choker', 'Tasma kolye', flag()], ['bracelet', 'Bilezik', flag()], ['clip', 'Mavi toka', flag()], ['pins', 'Altın tokalar', flag()],
     ['ribbon', 'Kurdele (yarım toplu saç)', flag()], ['beret', 'Bere', flag()], ['camera', 'Fotoğraf makinesi', flag()], ['tools', 'Alet kemeri', flag()], ['paint', 'Boya lekeleri (salopet)', flag()],
   ],
@@ -62,7 +65,7 @@ export function random() {
   const out = {}, of = a => a[Math.floor(Math.random() * a.length)], CLOTH = ['#c2185b', '#1565c0', '#37474f', '#d32f2f', '#6a1b9a', '#2e7d5b', '#c98a2b', '#efe6da', '#24222a', '#7a4b2c', '#e58cab', '#5b77a6'];
   for (const [k, , f] of ALL) out[k] = f.kind === 'range' ? f.def + ((Math.random() + Math.random()) / 2 - 0.5) * (f.max - f.min) * 0.8 : f.kind === 'pick' ? of(f.options)[0] : f.kind === 'flag' ? Math.random() < 0.16 : of(f.swatches || CLOTH);
   if (Math.random() < 0.65) { out.dress = 'none'; out.hair = of(HAIRS.slice(0, 6)); }
-  Object.assign(out, shapeOf(out.shape), { smile: Math.max(0.1, out.smile), camera: false, tools: false, flex: 1, flexBust: 1, flexHip: 1, flexThigh: 1, flexBelly: 1 });
+  Object.assign(out, shapeOf(out.shape), { hat: 'none', wings: 'none' }, preset(out.dress, {}, ''), { smile: Math.max(0.1, out.smile), camera: false, tools: false, flex: 1, flexBust: 1, flexHip: 1, flexThigh: 1, flexBelly: 1 });
   return clean(out);
 }
 
