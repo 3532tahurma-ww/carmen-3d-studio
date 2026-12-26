@@ -3,14 +3,14 @@ import { smooth } from './engine/math.js';
 import { MAT, VERTEX } from './engine/sculpt.js';
 import { B } from './engine/body.js';
 
-// at: centre, r: reach, share: how much of the bone's hold goes to the spring, hz: swings per second, damp: 1 = no swing, limit: metres
-export function softParts({ bust, hip, thigh }) {
+// at: centre, r: reach, share: how much of the bone's hold goes to the spring, hz: swings per second, damp: 1 = no swing, limit: metres, give: the person's own setting
+export function softParts({ bust, hip, thigh, flexBust = 1, flexHip = 1, flexThigh = 1, flexBelly = 1 }) {
   const both = (name, parent, [x, y, z], o) => [['L', 1], ['R', -1]].map(([n, s]) => ({ ...o, name: name + n, parent: parent === 'thigh' ? parent + n : parent, at: [s * x, y, z] }));
   return [
-    ...both('softChest', 'chest', [0.06, 1.25, 0.08], { r: [0.08 * bust, 0.09 * bust, 0.1], share: 0.75, hz: 3.1, damp: 0.34, limit: 0.008 }),
-    ...both('softHip', 'hips', [0.07, 0.925, -0.075], { r: [0.1 * hip, 0.11, 0.1], share: 0.65, hz: 4, damp: 0.42, limit: 0.009 }),
-    ...both('softThigh', 'thigh', [0.088, 0.74, 0.01], { r: [0.12, 0.17, 0.12 * thigh], share: 0.6, hz: 4.6, damp: 0.45, limit: 0.006 }),
-    { name: 'softBelly', parent: 'spine', at: [0, 1.085, 0.06], r: [0.1, 0.085, 0.08], share: 0.5, hz: 4.4, damp: 0.5, limit: 0.005 },
+    ...both('softChest', 'chest', [0.06, 1.25, 0.08], { r: [0.08 * bust, 0.09 * bust, 0.1], share: 0.75, hz: 3.1, damp: 0.34, limit: 0.008, give: flexBust }),
+    ...both('softHip', 'hips', [0.07, 0.925, -0.075], { r: [0.1 * hip, 0.11, 0.1], share: 0.65, hz: 4, damp: 0.42, limit: 0.009, give: flexHip }),
+    ...both('softThigh', 'thigh', [0.088, 0.74, 0.01], { r: [0.12, 0.17, 0.12 * thigh], share: 0.6, hz: 4.6, damp: 0.45, limit: 0.006, give: flexThigh }),
+    { name: 'softBelly', parent: 'spine', at: [0, 1.085, 0.06], r: [0.1, 0.085, 0.08], share: 0.5, hz: 4.4, damp: 0.5, limit: 0.005, give: flexBelly },
   ];
 }
 

@@ -27,7 +27,7 @@ export const FIELDS = {
     ['makeup', 'Makyaj', pick('light', [['none', 'Yok'], ['light', 'Hafif'], ['heavy', 'Belirgin']])], ['freckles', 'Çil', flag()], ['mole', 'Ben', flag()],
   ],
   Vücut: [
-    ['bust', 'Göğüs', range(0.8, 1.28, 1)], ['waist', 'Bel', range(0.88, 1.16, 1)], ['hip', 'Kalça', range(0.85, 1.26, 1)], ['thigh', 'Bacak', range(0.86, 1.2, 1)], ['height', 'Boy', range(0.92, 1.08, 1)], ['flex', 'Beden fiziği', range(0, 1.5, 1)],
+    ['bust', 'Göğüs', range(0.8, 1.28, 1)], ['waist', 'Bel', range(0.88, 1.16, 1)], ['hip', 'Kalça', range(0.85, 1.26, 1)], ['thigh', 'Bacak', range(0.86, 1.2, 1)], ['height', 'Boy', range(0.92, 1.08, 1)], ['flex', 'Beden fiziği (genel)', range(0, 1.5, 1)], ['flexBust', 'Göğüs esnemesi', range(0, 1.5, 1)], ['flexHip', 'Kalça esnemesi', range(0, 1.5, 1)], ['flexThigh', 'Bacak esnemesi', range(0, 1.5, 1)], ['flexBelly', 'Karın esnemesi', range(0, 1.5, 1)],
     ['pose', 'Duruş', pick('hip', [['idle', 'Rahat'], ['hip', 'Sağ el belde'], ['hipLeft', 'Sol el belde'], ['clasp', 'Eller önde']])],
   ],
   Saç: [
@@ -62,7 +62,7 @@ export function random() {
   const out = {}, of = a => a[Math.floor(Math.random() * a.length)], CLOTH = ['#c2185b', '#1565c0', '#37474f', '#d32f2f', '#6a1b9a', '#2e7d5b', '#c98a2b', '#efe6da', '#24222a', '#7a4b2c', '#e58cab', '#5b77a6'];
   for (const [k, , f] of ALL) out[k] = f.kind === 'range' ? f.def + ((Math.random() + Math.random()) / 2 - 0.5) * (f.max - f.min) * 0.8 : f.kind === 'pick' ? of(f.options)[0] : f.kind === 'flag' ? Math.random() < 0.16 : of(f.swatches || CLOTH);
   if (Math.random() < 0.65) { out.dress = 'none'; out.hair = of(HAIRS.slice(0, 6)); }
-  Object.assign(out, shapeOf(out.shape), { smile: Math.max(0.1, out.smile), camera: false, tools: false, flex: 1 });
+  Object.assign(out, shapeOf(out.shape), { smile: Math.max(0.1, out.smile), camera: false, tools: false, flex: 1, flexBust: 1, flexHip: 1, flexThigh: 1, flexBelly: 1 });
   return clean(out);
 }
 

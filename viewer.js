@@ -135,6 +135,12 @@ async function saveGlb() {
 
 // ---------- Studio ----------
 
+// The body only gives while it moves: she walks while that is being set, then goes back to what she did
+let before = '';
+function tryOut(on) {
+  if (on && action !== 'walk' && action !== 'run') { const was = action; chooseAction('walk'); before = was; } else if (!on && before) chooseAction(before);
+}
+
 function store() { try { keep(mine); return true; } catch { alert('Kaydedilemedi: tarayıcının alanı dolu ya da kapalı. Karakteri dosyaya aktarabilirsin.'); return false; } }
 function edit() {
   const p = person(shown); studio.start(p, mine.includes(p)); draft = studio.draft; draft.from = shown;
@@ -142,10 +148,10 @@ function edit() {
   // The figure being copied stays on screen until the draft is ready
   const wait = setInterval(() => { if (!draft) clearInterval(wait); else if (figures[DRAFT]) { clearInterval(wait); shown = DRAFT; dressed(figures[DRAFT]); } }, 30);
 }
-function leave(id) { const to = person(id || draft.from) ? id || draft.from : STORY[0].id; draft = null; document.body.classList.remove('studio'); zoomTo(0); resize(); list(); show(to); if (!working) forget(DRAFT); }
+function leave(id) { const to = person(id || draft.from) ? id || draft.from : STORY[0].id; tryOut(false); draft = null; document.body.classList.remove('studio'); zoomTo(0); resize(); list(); show(to); if (!working) forget(DRAFT); }
 function setup() {
   studio = new Studio({
-    changed(d) { draft = d; redraw(); }, focus: zoomTo, closed: () => leave(),
+    changed(d, k) { draft = d; tryOut(k.startsWith('flex')); redraw(); }, focus: zoomTo, closed: () => leave(),
     saved(d) {
       const i = mine.findIndex(p => p.id === d.id); mine = i < 0 ? [...mine, d] : mine.with(i, d);
       const from = draft.from; draft = studio.draft; draft.from = i < 0 ? d.id : from; forget(d.id); list();
@@ -158,7 +164,7 @@ function setup() {
   $('#open').onclick = edit;
   for (const b of document.querySelectorAll('.glb')) b.onclick = saveGlb;
 }
-function chooseAction(a) { action = a; clock = 0; document.querySelectorAll('[data-act]').forEach(b => b.setAttribute('aria-pressed', b.dataset.act === a)); }
+function chooseAction(a) { action = a; before = ''; clock = 0; document.querySelectorAll('[data-act]').forEach(b => b.setAttribute('aria-pressed', b.dataset.act === a)); }
 function zoomTo(v) { view.want = clamp(+v); $('#face').setAttribute('aria-pressed', view.want > 0.5); }
 
 // Its own app: works offline, and can be installed where the browser offers it

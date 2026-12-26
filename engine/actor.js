@@ -198,7 +198,7 @@ export class Actor {
         w.last = at;
       }
       const off = sub(w.x, at), l = len(off);
-      pos[first + i] = add(at, off, l > 1e-7 ? p.limit * Math.tanh(l / p.limit) / l * this.flex : 0); rot[first + i] = rot[b];
+      pos[first + i] = add(at, off, l > 1e-7 ? p.limit * Math.tanh(l / p.limit) / l * Math.min(1.8, this.flex * p.give) : 0); rot[first + i] = rot[b];
     });
   }
 

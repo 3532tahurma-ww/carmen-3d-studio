@@ -2,7 +2,7 @@
  * Carmen 3D Studio - Service worker: ana uygulamadan ayrı, kendi önbelleği var, çevrimdışı çalışır.
  * 3d/ içinde bir dosya değişince VERSION'ı artır; yeni dosyayı FILES'a ekle.
  */
-const PREFIX = 'carmen3d-', VERSION = PREFIX + 'v2', LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const PREFIX = 'carmen3d-', VERSION = PREFIX + 'v3', LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const FILES = [
   './', './manifest.json', './viewer.js', './studio.js', './spec.js', './cast.js', './person.js', './soft.js', './glb.js', './hair.js', './clothes.js', './builder.js',
   './engine/math.js', './engine/sculpt.js', './engine/body.js', './engine/face.js', './engine/wardrobe.js', './engine/actor.js', './engine/moves.js', './engine/gl.js', './engine/shaders.js',

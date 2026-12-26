@@ -7,7 +7,7 @@ const tidy = c => ({ id: /^my-[\w-]{1,40}$/.test(c?.id) ? c.id : `my-${Date.now(
 export function load() { try { return JSON.parse(localStorage.getItem(KEY) || '[]').map(tidy); } catch { return []; } }
 export function keep(list) { localStorage.setItem(KEY, JSON.stringify(list)); }
 
-// hooks: changed(draft), saved(draft), removed(id), closed(), focus(face), picture(), imported(list)
+// hooks: changed(draft, field), saved(draft), removed(id), closed(), focus(face), picture(), imported(list)
 export class Studio {
   constructor(hooks) {
     this.hooks = hooks; this.tab = 'Yüz'; this.draft = null; this.inputs = {};
@@ -31,7 +31,7 @@ export class Studio {
     this.draft.spec = clean(this.draft.spec); this.own = own; this.dirty = false; this.head(); this.open(this.tab);
   }
   head() { const d = this.draft; $('#my-n').value = d.n; $('#my-age').value = d.age; $('#my-role').value = d.role; $('#remove').hidden = !d.id; }
-  touch() { this.dirty = true; this.hooks.changed(this.draft); }
+  touch(k = '') { this.dirty = true; this.hooks.changed(this.draft, k); }
   open(tab) {
     this.tab = tab;
     for (const b of $('#tabs').children) b.setAttribute('aria-pressed', b.textContent === tab);
@@ -41,7 +41,7 @@ export class Studio {
     const s = this.draft.spec; s[k] = v;
     if (k === 'shape') Object.assign(s, shapeOf(v));
     if (k === 'shape' || k === 'dress') this.fields();
-    this.touch();
+    this.touch(k);
   }
   fields() {
     const s = this.draft.spec, off = { top: s.dress !== 'none', bottom: s.dress !== 'none' };
