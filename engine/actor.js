@@ -2,6 +2,8 @@
 import { add, clamp, dot, ease, len, lerp, norm, qaxis, qbasis, qconj, qeuler, qfromTo, qmul, qrot, scale, smooth, sub, wrapAngle } from './math.js';
 import { ARM_ANGLE, B, BONES, armDir } from './body.js';
 import { ACTS, SEAT } from './moves.js';
+import { defaults } from '../outside/tune.js';
+import { partOf } from '../chains.js';
 
 // A pose is a flat set of numbers, so poses blend by plain weighted sums.
 // h: hips offset and rotation, s: spine, c: chest, n: head. Arms: f forward, o outwards, t twist, e elbow, w wrist.
@@ -107,7 +109,7 @@ for (const [n, s] of [['L', 1], ['R', -1]]) {
 const ANKLE = 0.085;
 
 // Middle joint of a two-part limb reaching from a to c, bending towards `pole`
-function middle(a, c, l1, l2, pole) {
+export function middle(a, c, l1, l2, pole) {
   let d = sub(c, a), L = len(d);
   const max = (l1 + l2) * 0.9985;
   if (L > max) { c = add(a, d, max / L); d = sub(c, a); L = max; }
@@ -118,7 +120,7 @@ function middle(a, c, l1, l2, pole) {
 export class Actor {
   // soft: springy parts of the body (soft.js), the last joints; flex: how strongly the body gives, 0 is stiff
   constructor(chains, count, size = 1, soft = [], flex = 1) {
-    this.soft = soft; this.flex = flex; this.follow = null;
+    this.soft = soft; this.flex = flex; this.follow = null; this.tune = {}; // tune: settings of the physics panel per part (chains.js)
     this.chains = chains; this.count = count; this.size = size;
     this.pos = Array.from({ length: count }, () => [0, 0, 0]);
     this.rot = Array.from({ length: count }, () => [0, 0, 0, 1]);
@@ -177,7 +179,7 @@ export class Actor {
     if (act?.pitch) { P.cr += act.pitch * 0.7; P.oL += act.pitch * 0.3; } // aiming up or down
     P.ry = this.acting ? wrapAngle(this.clipPose[AT.ry]) * this.acting : 0;
     this.sitting = this.acting && this.clip.name === 'sit' ? this.acting : 0;
-    this.grip = P.gR; this.pull = P.pull;
+    this.grip = P.gR; this.pull = P.pull; this.reach = { L: P.iL, R: P.iR };
     this.sway(dt, s, P);
     this.skeleton(dt, s, P);
     this.give(dt, s.speed);
@@ -315,6 +317,8 @@ export class Actor {
     while (this.carry >= h) { this.carry -= h; steps++; }
     const { softHipL: ml, softHipR: mr } = this.moved;
     chains.forEach((c, ci) => {
+      // More swing than built in: held less, and allowed to bend further
+      const own = this.tune[partOf(c.name)] || defaults, swing = own.on === false ? 0 : own.swing, more = Math.max(1, swing), stiff = c.stiff * own.firm / more, damp = Math.max(0.3, 1 - c.drag * 0.45 * (1 - own.bounce) / (1 - defaults.bounce)), limit = c.limit && Math.min(1.2, c.limit * more);
       const pi = B[c.parent], cloth = !c.hair && c.parent === 'hips', hits = c.hair ? trunk : legs, p0 = c.points[0], share = smooth(-0.05, 0.05, p0[0]);
       // Seated, the front lies along the thighs, the sides hang down and the back is tucked under her
       const under = cloth && (seat || c.long) ? this.sitting * smooth(0.03, -0.05, p0[2]) : 0, lift = cloth ? lerp(raised[1], raised[0], share) * smooth(-0.06 + 0.04 * this.sitting, c.long ? 0.03 + 0.055 * (1 - this.sitting) : 0.085, p0[2]) : 0, turns = c.long ? [lift * 0.96 + under * 1.4, lift * 0.06] : [lift * lerp(0.68, 0.92, smooth(1.35, 1.8, lift)) + under * 0.35, lift * 0.88 + under * 1.7], pad = c.hair ? 0.016 : 0.012 + (0.024 + 0.022 * smooth(1.2, 1.7, Math.max(...raised)) * (1 - this.sitting)) * smooth(0.3, 1, Math.max(...raised));
@@ -326,9 +330,9 @@ export class Actor {
         const aim = cloth ? qrot(rot[0], qrot(qaxis([1, 0, 0], -turns[Math.min(i, 1)]), norm([dirRest[0] * (1 - 0.7 * Math.min(1, lift + under)), dirRest[1], dirRest[2]]))) : want;
         pos[b] = from;
         for (let k = 0; k < steps; k++) {
-          const breeze = sin(this.t * 1.7 + ci * 0.8 + i * 0.6) * 0.35 + 0.25, v = sub(P.now, P.was), damp = 1 - c.drag * 0.45;
-          let n = add(add(P.now, v, damp), aim, c.stiff * h * 0.55 * L * 5);
-          n = add(n, [breeze * 0.35, -c.gravity * 1.6, breeze * -0.25], h * h * 5);
+          const breeze = (sin(this.t * 1.7 + ci * 0.8 + i * 0.6) * 0.35 + 0.25) * own.wind, v = sub(P.now, P.was), pull = stiff * h * 0.55 * L * 5;
+          let n = add(add(P.now, v, damp), aim, pull);
+          n = add(n, [breeze * 0.35, -c.gravity * 1.6, breeze * -0.25], h * h * 5); n = add(n, [0, -1, 0], pull * own.weight);
           n = add(from, norm(sub(n, from)), L);
           for (let round = under > 0.3 ? 0 : cloth ? 2 : 1; round; round--) for (const [a, e, ra, re] of hits) {
             const ab = sub(e, a), t = clamp(dot(sub(n, a), ab) / dot(ab, ab)), q = add(a, ab, t), o = sub(n, q), r = lerp(ra, re, t) + pad, l = len(o);
@@ -339,13 +343,13 @@ export class Actor {
           if (seat && !c.hair && n[1] < SEAT[1] + 0.012 && Math.hypot(n[0] - seat[0], n[2] - seat[2]) < 0.21) n = [n[0], SEAT[1] + 0.012, n[2]];
           if (c.long && n[1] < floor) n = [n[0], floor, n[2]];
           n = add(from, norm(sub(n, from)), L);
-          if (c.limit) { // broad hair bends only so far at each joint, or it would swing like a board
+          if (limit) { // broad hair bends only so far at each joint, or it would swing like a board
             const d = norm(sub(n, from)), k = dot(d, want);
-            if (k < cos(c.limit)) n = add(from, add(scale(want, cos(c.limit)), norm(sub(d, scale(want, k))), sin(c.limit)), L);
+            if (k < cos(limit)) n = add(from, add(scale(want, cos(limit)), norm(sub(d, scale(want, k))), sin(limit)), L);
           }
           P.was = P.now; P.now = n;
         }
-        const d = norm(sub(P.now, from));
+        let d = norm(sub(P.now, from)); if (swing < 1) d = norm(add(scale(aim, 1 - swing), d, swing));
         rot[b] = qmul(qfromTo(want, d), rot[prev]);
         prev = b;
       });

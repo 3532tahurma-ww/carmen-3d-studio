@@ -9,16 +9,23 @@ import { faceLook, hasSkirt } from './person.js';
 import { expand } from './spec.js';
 import { CAST } from './cast.js';
 import { Studio, keep, load, tidy } from './studio.js';
-import { facePng, pack } from './glb.js';
+import { facePng, pack, recipe } from './glb.js';
+import * as own from './outside/store.js';
+import { Physics, clean } from './outside/physics.js';
+import { Chains } from './chains.js';
 
 const $ = s => document.querySelector(s), DRAFT = 'draft';
 const STORY = CAST.map(({ look, ...c }) => ({ ...c, spec: expand(c.id, look) }));
 let mine = load(), draft = null, studio = null;
-const people = () => [...STORY, ...mine], person = id => (id === DRAFT ? draft : people().find(p => p.id === id)), tone = p => p.col || p.spec.topC;
+const people = () => [...STORY, ...mine], person = id => (id === DRAFT ? draft : people().find(p => p.id === id) || guestOf(id)?.figure), tone = p => p.col || p.spec.topC;
 const FOV = 38 * Math.PI / 180, LAYOUT = [3, 3, 2, 4, 4, 4], lin = c => c.map(v => v ** 2.2);
 const ACTIONS = [['own', 'Duruş'], ['idle', 'Rahat'], ['walk', 'Yürü'], ['run', 'Koş'], ['sit', 'Otur'], ['bend', 'Eğil'], ['dance', 'Dans et'], ['spin', 'Piruet'], ['curtsy', 'Reverans'], ['hair', 'Saçını düzelt'], ['think', 'Düşün'], ['wave', 'El salla']];
 const view = { yaw: 0.35, spin: 0, zoom: 0, want: 0, rise: 0 }, figures = {};
 let r, shown = '', action = 'own', time = 0, last = 0, clock = 0, auto = false;
+// The tabs: carmen = sculpted here, outside = GLB files of the person (`guests`). `guest` is the outside counterpart of `shown`
+const GUEST_COL = '#8a6fb0';
+// A guest that was exported from here has a `figure` and is drawn like the Carmen ones; `resume`: whom the Carmen tab goes back to
+let style = 'carmen', guests = [], guest = '', resume = '', stage = null, physics = null;
 
 function noiseTexture(size = 256) {
   const out = new Uint8Array(size * size * 4).fill(255), R = rng(5);
@@ -55,10 +62,13 @@ function sculpt(id, spec, first) {
   const j = order(id, spec, first);
   return j.promise.then(d => {
     const old = figures[id], g = { mesh: r.mesh({ data: d.data, layout: LAYOUT, index: d.index }), face: r.faces(faceTextures(faceLook(j.spec))), actor: new Actor(d.rig.chains, d.rig.count, j.spec.height, d.rig.soft, j.spec.flex), size: j.spec.height, act: j.spec.pose, skirt: hasSkirt(j.spec) };
+    g.actor.tune = physics.setupOf(physKey(id));
     if (old) r.drop(old.mesh, old.face);
     return figures[id] = g;
   });
 }
+// The physics settings of a Carmen figure; a draft swings like the one it is made from
+const physKey = id => `carmen:${id === DRAFT && draft ? draft.from : id}`;
 const making = {};
 function make(id, first) {
   if (making[id]) { const i = queue.findIndex(j => j.id === id); if (first && i > 0) queue.unshift(...queue.splice(i, 1)); return making[id]; }
@@ -88,12 +98,14 @@ function stoolMesh() {
 }
 function stoolBones(k, S) { const c = Math.cos(view.yaw) * S * k, s = Math.sin(view.yaw) * S * k, z = SEAT[2] * S; return new Float32Array([c, 0, s, Math.sin(view.yaw) * z, 0, S * k, 0, 0, -s, 0, c, Math.cos(view.yaw) * z]); }
 
-function resize() { const k = Math.min(2, devicePixelRatio || 1), c = r.canvas; r.resize(Math.max(1, Math.round(c.clientWidth * k)), Math.max(1, Math.round(c.clientHeight * k)), 4, 16); }
+function resize() { const k = Math.min(2, devicePixelRatio || 1), c = r.canvas; r.resize(Math.max(1, Math.round(c.clientWidth * k)), Math.max(1, Math.round(c.clientHeight * k)), 4, 16); stage?.resize(); }
+// What the chosen button means: a pace, or a gesture at its present moment
+function motion(dt, own) {
+  const name = action === 'own' ? own : action; clock += dt;
+  return { speed: { walk: 1.35, run: 4.6 }[name] || 0, act: ROUND[name] ? { name, t: clock / ROUND[name] % 1 } : null };
+}
 function step(g, dt) {
-  const name = action === 'own' ? g.act : action, moving = { walk: 1.35, run: 4.6 }[name] || 0;
-  clock += dt;
-  const act = ROUND[name] ? { name, t: clock / ROUND[name] % 1 } : null;
-  g.actor.update(dt, { x: 0, y: 0, z: 0, yaw: view.yaw, mode: 'ground', speed: moving, vy: 0, act });
+  g.actor.update(dt, { x: 0, y: 0, z: 0, yaw: view.yaw, mode: 'ground', vy: 0, ...motion(dt, g.act) });
 }
 function draw(g) {
   const { canvas } = r, aspect = canvas.width / canvas.height, z = smooth(0, 1, view.zoom), S = g.size, col = lin(hex(tone(person(shown))));
@@ -110,11 +122,11 @@ function draw(g) {
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = clamp((now - last) / 1000, 0, 0.05); last = now; time += dt;
-  const g = figures[shown];
-  if (!g || !person(shown)) return;
   view.zoom = lerp(view.zoom, view.want, ease(8, dt));
   if (auto) view.yaw += dt * 0.6; else { view.yaw += view.spin * dt; view.spin *= 1 - ease(4, dt); }
-  step(g, dt); draw(g);
+  if (style === 'outside' && !guestOf(guest)?.figure) { stage?.draw(dt, view, motion(dt, 'hip')); return; }
+  const g = figures[shown];
+  if (g && person(shown)) { step(g, dt); draw(g); }
 }
 
 // ---------- Page ----------
@@ -122,21 +134,93 @@ function frame(now) {
 function settle(g) { g.actor.sim = null; for (let k = 0; k < 90; k++) step(g, 1 / 60); }
 function dressed(g) { $('[data-act=run]').hidden = g.skirt; if (g.skirt && action === 'run') chooseAction('walk'); settle(g); }
 async function show(id) {
-  shown = id; const c = person(id);
+  shown = id; if (style !== 'carmen') return;
   document.querySelectorAll('[data-id]').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id));
-  $('#name').textContent = c.n; $('#role').textContent = [c.age, c.role].filter(Boolean).join(' · '); $('#about').textContent = c.about;
   history.replaceState(null, '', `#${id}`);
-  const wait = $('#wait'); wait.hidden = !!figures[id]; wait.textContent = `${c.n} yontuluyor…`;
-  try { const g = await make(id, true); if (shown !== id) return; wait.hidden = true; dressed(g); } catch (e) { console.error(e); if (shown === id) { wait.hidden = false; wait.textContent = 'Model üretilemedi. Ayrıntı konsolda.'; } }
+  await sculpted(id, () => shown === id && style === 'carmen');
 }
-function list() { $('#cast').replaceChildren(...people().map(p => { const b = document.createElement('button'); b.dataset.id = p.id; b.textContent = p.n; b.classList.toggle('ready', !!figures[p.id]); b.classList.toggle('mine', mine.includes(p)); b.setAttribute('aria-pressed', p.id === shown); return b; })); }
+// Puts a sculpted figure on the turntable, in either tab. here: is she still the one asked for
+async function sculpted(id, here) {
+  const c = person(id), wait = $('#wait');
+  $('#name').textContent = c.n; $('#role').textContent = [c.age, c.role].filter(Boolean).join(' · '); $('#about').textContent = c.about;
+  wait.hidden = !!figures[id]; wait.textContent = `${c.n} yontuluyor…`; physics.attach(physKey(id), null);
+  try { const g = await make(id, true); if (!here()) return; wait.hidden = true; dressed(g); physics.attach(physKey(id), new Chains(g.actor)); } catch (e) { console.error(e); if (here()) { wait.hidden = false; wait.textContent = 'Model üretilemedi. Ayrıntı konsolda.'; } }
+}
+// ---------- Models from outside ----------
+
+const guestOf = id => guests.find(p => p.id === id), ready = own.all().then(l => { guests = [...l, ...guests]; }).catch(e => console.warn('models', e));
+async function meet(id) {
+  await ready; if (style !== 'outside') return;
+  const p = guestOf(id) || guests[0], wait = $('#wait'); guest = id = p?.id || ''; list();
+  const here = () => style === 'outside' && guest === id;
+  if (p && p.figure === undefined) await know(p); if (!here()) return;
+  const same = !!p?.figure; $('#stage').hidden = !same; $('#stage2').hidden = same; $('#open').hidden = $('#tools .glb').hidden = !same; resize();
+  if (same) {
+    if (person(shown) && !guestOf(shown)) resume = shown;
+    shown = id; $('#drop').hidden = $('#acts').hidden = false; history.replaceState(null, '', `#disaridan/${id}`);
+    await sculpted(id, here); return;
+  }
+  $('[data-act=run]').hidden = false;
+  $('#name').textContent = p?.n || 'Dışarıdan'; $('#role').textContent = p?.old ? 'Eski dışa aktarım: aynı görünmesi için GLB\'yi Carmen\'den yeniden indirip yükle.' : p ? 'Dışarıdan yüklendi' : ''; $('#about').textContent = ''; $('#drop').hidden = !p; $('#acts').hidden = !p;
+  history.replaceState(null, '', p ? `#disaridan/${id}` : '#disaridan');
+  if (!p) { stage?.clear(); physics.attach('', undefined); wait.hidden = false; wait.textContent = 'Henüz model yok. Aşağıdan bir .glb ya da .vrm yükle ya da dosyayı buraya sürükle.'; return; }
+  wait.hidden = stage?.id === id; wait.textContent = `${p.n} yükleniyor…`; if (stage?.id !== id) physics.attach(id, null);
+  try {
+    const { OutsideStage } = await import('./outside/stage.js');
+    if (!stage) { stage = new OutsideStage($('#stage2'), noiseTexture()); stage.tone(lin(hex(GUEST_COL))); stage.resize(); }
+    if (!await stage.show(id, p.file) || !here()) return;
+    const { puppet } = stage; wait.hidden = true; $('#acts').hidden = !puppet; if (!puppet) $('#role').textContent = 'İskeleti tanınmadı: hareket ve fizik çalışmaz.';
+    if (physics.springs !== puppet?.springs || physics.id !== id) physics.attach(id, puppet?.springs);
+  } catch (e) {
+    console.error(e); if (!here()) return;
+    stage?.clear(); physics.attach(id, undefined); $('#acts').hidden = true; wait.hidden = false;
+    wait.textContent = /draco|ktx2|basis/i.test(e.message) ? `${p.n} açılamadı: dosya Draco ya da KTX2 ile sıkıştırılmış. Sıkıştırmadan yeniden dışa aktar.` : `${p.n} açılamadı. Dosya bozuk olabilir; ayrıntı konsolda.`;
+  }
+}
+// Files written by glb.js carry the figure itself, so she is the same here in every respect
+async function know(p) {
+  const m = await recipe(p.file); p.old = !!m?.old; p.figure = null; if (!m?.spec) return;
+  const { n, age, role, spec } = tidy(m); if (!physics.all[`carmen:${p.id}`]) physics.all[`carmen:${p.id}`] = clean(m.tune);
+  p.figure = { id: p.id, n, age, role, about: String(m.about || '').slice(0, 2000), spec, ...(/^#[0-9a-f]{6}$/i.test(m.col) && { col: m.col }) };
+}
+async function welcome(files) {
+  await ready; const wrong = []; let last = '';
+  for (const f of files) {
+    if (!await own.isGlb(f)) { wrong.push(`${f.name}: GLB ya da VRM dosyası değil.`); continue; }
+    const p = { id: `glb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, n: f.name.replace(/\.(glb|vrm)$/i, '').slice(0, 40) || 'Model', at: Date.now(), file: new Blob([await f.arrayBuffer()], { type: 'model/gltf-binary' }) };
+    try { await own.put(p); } catch (e) { console.error(e); wrong.push(`${p.n}: tarayıcıya kaydedilemedi (alan dolu ya da kapalı). Sayfa kapanınca gider.`); }
+    guests.push(p); last = p.id;
+  }
+  if (last) { if (style === 'outside') meet(last); else chooseStyle('outside', last); }
+  if (wrong.length) alert(wrong.join('\n'));
+}
+async function sendOff() {
+  const p = guestOf(guest); if (!p || !confirm(`${p.n} bu tarayıcıdan kaldırılsın mı? Bilgisayarındaki dosyaya dokunulmaz.`)) return;
+  try { await own.drop(p.id); } catch (e) { console.error(e); alert('Kaldırılamadı. Ayrıntı konsolda.'); return; }
+  guests = guests.filter(g => g !== p); physics.drop(p.id); physics.drop(`carmen:${p.id}`); forget(p.id); meet('');
+}
+function openPhysics(on) { document.body.classList.toggle('phys', on); $('#phys-open').setAttribute('aria-pressed', on); physics?.bones.show(); resize(); }
+function chooseStyle(s, id) {
+  style = s; const other = s === 'outside'; $('#acts').hidden = other; $('#drop').hidden = true; $('#tools .glb').hidden = other; // meet() shows what fits the model
+  document.querySelectorAll('[data-style]').forEach(b => b.setAttribute('aria-pressed', b.dataset.style === s));
+  $('#stage').hidden = other; $('#stage2').hidden = !other; $('#open').hidden = other; openPhysics(false); zoomTo(0); resize(); list(); actions();
+  if (other) meet(id || guest); else show(id || [shown, resume].find(i => person(i) && !guestOf(i)) || STORY[0].id);
+}
+function actions() { $('#acts').innerHTML = ACTIONS.map(([a, n]) => `<button data-act="${a}" aria-pressed="${a === action}">${n}</button>`).join(''); }
+function list() {
+  if (style === 'outside') {
+    const add = document.createElement('button'); add.id = 'add'; add.textContent = '+ GLB yükle'; add.className = 'ready'; add.onclick = () => $('#glb-file').click();
+    $('#cast').replaceChildren(...guests.map(p => { const b = document.createElement('button'); b.dataset.id = p.id; b.textContent = p.n; b.className = 'ready'; b.setAttribute('aria-pressed', p.id === guest); return b; }), add); return;
+  }
+  $('#cast').replaceChildren(...people().map(p => { const b = document.createElement('button'); b.dataset.id = p.id; b.textContent = p.n; b.classList.toggle('ready', !!figures[p.id]); b.classList.toggle('mine', mine.includes(p)); b.setAttribute('aria-pressed', p.id === shown); return b; }));
+}
 
 // ---------- Files ----------
 
 function download(blob, n, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${n.replace(/[^\p{L}\p{N}]+/gu, '-')}.${type}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 async function toGlb(p) {
-  const n = p.n, spec = structuredClone(p.spec), geo = await order('glb', spec, true).promise;
-  return pack(geo, spec, await facePng(faceTextures(faceLook(spec)), FACE, spec.skin), n, { run: !hasSkirt(spec) });
+  const n = p.n, spec = structuredClone(p.spec), geo = await order('glb', spec, true).promise; geo.rig.tune = physics.setupOf(physKey(p === draft ? DRAFT : p.id));
+  return pack(geo, spec, await facePng(faceTextures(faceLook(spec)), FACE, spec.skin), n, { run: !hasSkirt(spec), maker: { n, age: p.age, role: p.role, about: p.about, col: p.col } });
 }
 async function saveGlb() {
   const p = person(shown), all = document.querySelectorAll('.glb'), label = (t, off) => all.forEach(b => { b.disabled = off; b.textContent = t; }); if (!p) return;
@@ -155,24 +239,26 @@ function tryOut(on) {
 
 function store() { try { keep(mine); return true; } catch { alert('Kaydedilemedi: tarayıcının alanı dolu ya da kapalı. Karakteri dosyaya aktarabilirsin.'); return false; } }
 function edit() {
+  if (style === 'outside') chooseStyle('carmen', shown); // leave() goes back
   const p = person(shown); studio.start(p, mine.includes(p)); draft = studio.draft; draft.from = shown;
-  document.body.classList.add('studio'); resize(); redraw();
+  openPhysics(false); document.body.classList.add('studio'); resize(); redraw();
   // The figure being copied stays on screen until the draft is ready
   const wait = setInterval(() => { if (!draft) clearInterval(wait); else if (figures[DRAFT]) { clearInterval(wait); shown = DRAFT; dressed(figures[DRAFT]); } }, 30);
 }
-function leave(id) { const to = person(id || draft.from) ? id || draft.from : STORY[0].id; tryOut(false); draft = null; document.body.classList.remove('studio'); zoomTo(0); resize(); list(); show(to); if (!working) forget(DRAFT); }
+function leave(id) { const to = person(id || draft.from) ? id || draft.from : STORY[0].id; tryOut(false); draft = null; document.body.classList.remove('studio'); zoomTo(0); resize(); list(); if (guestOf(to)) chooseStyle('outside', to); else show(to); if (!working) forget(DRAFT); }
 function setup() {
   studio = new Studio({
     changed(d, k) { draft = d; tryOut(k.startsWith('flex')); redraw(); }, focus: zoomTo, closed: () => leave(),
     saved(d) {
       const i = mine.findIndex(p => p.id === d.id); mine = i < 0 ? [...mine, d] : mine.with(i, d);
-      const from = draft.from; draft = studio.draft; draft.from = i < 0 ? d.id : from; forget(d.id); list();
+      const from = draft.from; physics.copy(`carmen:${from}`, `carmen:${d.id}`); draft = studio.draft; draft.from = i < 0 ? d.id : from; forget(d.id); list();
       if (store()) { $('#save').textContent = 'Kaydedildi'; setTimeout(() => { $('#save').textContent = 'Kaydet'; }, 1400); }
     },
-    removed(id) { mine = mine.filter(p => p.id !== id); store(); forget(id); leave(STORY[0].id); },
+    removed(id) { mine = mine.filter(p => p.id !== id); store(); physics.drop(`carmen:${id}`); forget(id); leave(STORY[0].id); },
     imported(l) { mine = [...mine, ...l]; store(); leave(l[0].id); },
     picture(n) { const g = figures[shown]; if (!g) return; draw(g); r.canvas.toBlob(b => download(b, n, 'png')); },
   });
+  physics = new Physics(); $('#phys-open').onclick = () => openPhysics(!document.body.classList.contains('phys')); $('#phys-close').onclick = () => openPhysics(false);
   $('#open').onclick = edit;
   for (const b of document.querySelectorAll('.glb')) b.onclick = saveGlb;
 }
@@ -191,28 +277,34 @@ function install() {
 function start() {
   const c = $('#stage');
   r = new Renderer(c); r.resize(16, 16, 4, 16); r.frame.uNoise = r.texture(256, 256, noiseTexture(), { repeat: true, mips: true }); r.frame.uShadowM = new Float32Array(16);
-  $('#acts').innerHTML = ACTIONS.map(([a, n]) => `<button data-act="${a}">${n}</button>`).join('');
-  $('#cast').onclick = e => { const b = e.target.closest('[data-id]'); if (b) show(b.dataset.id); };
+  actions();
+  $('#cast').onclick = e => { const b = e.target.closest('[data-id]'); if (b) (style === 'outside' ? meet : show)(b.dataset.id); };
+  $('#drop').onclick = sendOff; $('#glb-file').onchange = e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) welcome(l); };
+  addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length && !draft) welcome([...e.dataTransfer.files]); });
   $('#acts').onclick = e => { const b = e.target.closest('[data-act]'); if (b) chooseAction(b.dataset.act); };
+  $('#styles').onclick = e => { const s = e.target.closest('[data-style]')?.dataset.style; if (s && s !== style) chooseStyle(s); };
   $('#face').onclick = () => zoomTo(view.want > 0.5 ? 0 : 1);
   $('#turn').onclick = e => { auto = !auto; e.currentTarget.setAttribute('aria-pressed', auto); };
   const fingers = new Map(); let gap = 0;
-  c.onpointerdown = e => { c.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; };
-  c.onpointerup = c.onpointercancel = e => { fingers.delete(e.pointerId); gap = 0; };
-  c.onpointermove = e => {
-    const p = fingers.get(e.pointerId); if (!p) return;
-    const dx = e.clientX - p[0], dy = e.clientY - p[1]; fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (fingers.size > 1) { const [a, b] = [...fingers.values()], l = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) zoomTo(view.want + (l - gap) * 0.005); gap = l; return; }
-    view.yaw += dx * 0.009; view.spin = dx * 0.25; view.rise = clamp(view.rise + dy * 0.0016, -0.5, 0.5);
-  };
-  c.addEventListener('wheel', e => { e.preventDefault(); zoomTo(view.want - Math.sign(e.deltaY) * 0.2); }, { passive: false });
-  c.ondblclick = () => { Object.assign(view, { yaw: 0.35, spin: 0, rise: 0 }); zoomTo(0); };
+  for (const c of [$('#stage'), $('#stage2')]) {
+    c.onpointerdown = e => { c.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; };
+    c.onpointerup = c.onpointercancel = e => { fingers.delete(e.pointerId); gap = 0; };
+    c.onpointermove = e => {
+      const p = fingers.get(e.pointerId); if (!p) return;
+      const dx = e.clientX - p[0], dy = e.clientY - p[1]; fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size > 1) { const [a, b] = [...fingers.values()], l = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) zoomTo(view.want + (l - gap) * 0.005); gap = l; return; }
+      view.yaw += dx * 0.009; view.spin = dx * 0.25; view.rise = clamp(view.rise + dy * 0.0016, -0.5, 0.5);
+    };
+    c.addEventListener('wheel', e => { e.preventDefault(); zoomTo(view.want - Math.sign(e.deltaY) * 0.2); }, { passive: false });
+    c.ondblclick = () => { Object.assign(view, { yaw: 0.35, spin: 0, rise: 0 }); zoomTo(0); };
+  }
   addEventListener('resize', resize); resize(); setup(); list();
   chooseAction('own');
-  const first = location.hash.slice(1); show(first !== DRAFT && person(first) ? first : STORY[0].id);
+  const first = location.hash.slice(1);
+  if (first.startsWith('disaridan')) { shown = STORY[0].id; chooseStyle('outside', first.split('/')[1]); } else show(first !== DRAFT && person(first) ? first : STORY[0].id);
   for (const { id } of people()) make(id).catch(e => console.error(id, e));
   requestAnimationFrame(frame);
-  window.room = { tidy, toGlb, person, get draft() { return draft; }, get mine() { return mine; }, get idle() { return !working; }, get studio() { return studio; }, sculpt, STORY, view, figures, show, chooseAction, make, still(id, a, secs, yaw) { shown = id; chooseAction(a); Object.assign(view, { yaw, zoom: 0, want: 0, rise: 0, spin: 0 }); const g = figures[id]; g.actor.sim = null; for (let k = secs * 60 + 1; k > 0; k--) step(g, 1 / 60); g.actor.face = 0; draw(g); return r.canvas.toDataURL('image/png'); }, shot(id, a, yaw, zoom) { shown = person(id) ? id : STORY[0].id; chooseAction(a); Object.assign(view, { yaw, zoom, want: zoom, rise: 0, spin: 0 }); settle(figures[id]); figures[id].actor.face = 0; draw(figures[id]); return r.canvas.toDataURL('image/png'); } };
+  window.room = { chooseStyle, meet, welcome, get guests() { return guests; }, get guest() { return guest; }, motion, get stage() { return stage; }, get physics() { return physics; }, tidy, toGlb, person, get draft() { return draft; }, get mine() { return mine; }, get idle() { return !working; }, get studio() { return studio; }, sculpt, STORY, view, figures, show, chooseAction, make, still(id, a, secs, yaw) { shown = id; chooseAction(a); Object.assign(view, { yaw, zoom: 0, want: 0, rise: 0, spin: 0 }); const g = figures[id]; g.actor.sim = null; for (let k = secs * 60 + 1; k > 0; k--) step(g, 1 / 60); g.actor.face = 0; draw(g); return r.canvas.toDataURL('image/png'); }, shot(id, a, yaw, zoom) { shown = person(id) ? id : STORY[0].id; chooseAction(a); Object.assign(view, { yaw, zoom, want: zoom, rise: 0, spin: 0 }); settle(figures[id]); figures[id].actor.face = 0; draw(figures[id]); return r.canvas.toDataURL('image/png'); } };
 }
 install();
 try { start(); } catch (e) { console.error(e); $('#wait').textContent = `3D açılamadı: ${e.message}`; }

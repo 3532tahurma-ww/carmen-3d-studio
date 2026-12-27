@@ -31,6 +31,7 @@ function blend(a, b, t) {
 // One round of a movement as local joint turns; its end fades into its beginning, so that it repeats without a jolt
 function record(rig, spec, J, { act, speed, round, before }) {
   const a = new Actor(rig.chains, rig.count, 1, rig.soft, spec.flex), n = Math.round(round * FPS), dt = round / n / 2, fade = Math.min(10, n - 2), seen = [];
+  a.tune = rig.tune || {};
   let t = 0;
   const step = () => { a.update(dt, { x: 0, y: 0, z: 0, yaw: 0, mode: 'ground', speed, vy: 0, act: act ? { name: act, t: t / round % 1 } : null }); t += dt; };
   for (let k = Math.round(before / dt); k > 0; k--) step();
@@ -48,7 +49,8 @@ function record(rig, spec, J, { act, speed, round, before }) {
 }
 
 // geo: { data, index, rig } from person.js, png: the painted face, run: false for skirts
-export function pack({ data, index, rig }, spec, png, name, { run = true } = {}) {
+// maker: who she is ({ n, age, role, about, col }); goes into the file with the spec and the physics settings, so that it can be opened here as the same figure
+export function pack({ data, index, rig }, spec, png, name, { run = true, maker = {} } = {}) {
   const parts = [], bufferViews = [], accessors = [], TYPE = { Float32Array: 5126, Uint32Array: 5125, Uint16Array: 5123, Uint8Array: 5121 };
   let size = 0;
   const view = (a, target) => {
@@ -103,15 +105,29 @@ export function pack({ data, index, rig }, spec, png, name, { run = true } = {})
   });
 
   const skins = [{ joints: J.map((_, i) => i + 1), inverseBindMatrices: put(inverse, 'MAT4', 16), skeleton: 1 }], images = [{ name: 'Face', mimeType: 'image/png', bufferView: view(png) }];
+  const bin = new Uint8Array(size); for (const [at, b] of parts) bin.set(b, at);
   const json = {
-    asset: { version: '2.0', generator: 'Carmen 3D Studio' }, scene: 0, scenes: [{ nodes: [0, nodes.length - 1] }], nodes, meshes: [{ name, primitives }], skins,
+    asset: { version: '2.0', generator: GENERATOR, extras: { carmen3d: { ...maker, spec, tune: rig.tune || {}, print: print(bin) } } }, scene: 0, scenes: [{ nodes: [0, nodes.length - 1] }], nodes, meshes: [{ name, primitives }], skins,
     materials, textures: [{ source: 0, sampler: 0 }], samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }], images, animations, accessors, bufferViews, buffers: [{ byteLength: size }],
   };
   const text = new TextEncoder().encode(JSON.stringify(json)), room = Math.ceil(text.length / 4) * 4, out = new Uint8Array(28 + room + size), d = new DataView(out.buffer);
   [0x46546c67, 2, out.length, room, 0x4e4f534a].forEach((v, i) => d.setUint32(i * 4, v, true));
   out.fill(32, 20, 20 + room); out.set(text, 20); d.setUint32(20 + room, size, true); d.setUint32(24 + room, 0x004e4942, true);
-  for (const [at, b] of parts) out.set(b, 28 + room + at);
+  out.set(bin, 28 + room);
   return out;
+}
+
+// Tells whether the geometry in a file is still the one that was written
+const GENERATOR = 'Carmen 3D Studio';
+function print(bin) { const w = new Uint32Array(bin.buffer, bin.byteOffset, bin.byteLength >> 2); let h = 0x811c9dc5; for (let i = 0; i < w.length; i++) h = Math.imul(h ^ w[i], 0x01000193); return `${bin.byteLength}-${(h >>> 0).toString(16)}`; }
+// What pack() wrote about the figure: { n, …, spec, tune }. null: a file from elsewhere, or changed since; { old: true }: ours, from before this was written
+export async function recipe(file) {
+  try {
+    const head = new DataView(await file.slice(0, 20).arrayBuffer()), room = head.getUint32(12, true), { asset } = JSON.parse(await file.slice(20, 20 + room).text());
+    if (asset?.generator !== GENERATOR) return null;
+    const made = asset.extras?.carmen3d; if (!made?.spec) return { old: true };
+    return print(new Uint8Array(await file.slice(28 + room).arrayBuffer())) === made.print ? made : null;
+  } catch { return null; }
 }
 
 // The first painted expression laid over the skin colour, as the shader does it
