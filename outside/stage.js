@@ -55,7 +55,7 @@ export class OutsideStage {
     if (this.asked !== id) { dispose(scene); return false; }
     if (!meshes(scene).length) throw new Error('no mesh');
     this.clear(); app.content.scale.setScalar(1); app.content.rotation.y = 0;
-    const stand = turn => { app.content.clear(); scene.rotation.y += turn; const g = new THREE.Group(); g.userData.humanoid = told; g.add(scene); app.content.add(g); app.content.updateMatrixWorld(true); return g; };
+    const stand = turn => { app.content.clear(); scene.rotation.y += turn; const g = new THREE.Group(); g.userData.humanoid = told; g.userData.carmen = gltf.parser.json.asset?.extras?.carmen3d?.spec; g.add(scene); app.content.add(g); app.content.updateMatrixWorld(true); return g; };
     this.root = stand(0); let body = poseable(this.root);
     // Her left hand on our left: she was made facing the other way
     if (body && body.joint.thighl.x < body.joint.thighr.x) { this.root = stand(Math.PI); body = poseable(this.root); }

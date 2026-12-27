@@ -5,7 +5,7 @@ import { BonePanel, el } from './bonepanel.js';
 
 const KEY = 'carmen3d:physics', $ = s => document.querySelector(s);
 const FIELDS = [['swing', 'Salınım (ne kadar uzağa)', 0, 3], ['firm', 'Sertlik (ne kadar hızlı döner)', 0.3, 3], ['bounce', 'Yaylanma (ne kadar sürer)', 0.6, 0.95], ['weight', 'Ağırlık (aşağı çeker)', 0, 1], ['wind', 'Rüzgâr', 0, 3]];
-const KINDS = [['Kulak', /(^|[-_])ear(?=[lr_\d]|$)/i], ['Saç', /hair|braid|strand|pony|bangs|fringe|ahoge|^(back\d|front-?1)_|髪|毛|もみあげ/i], ['Kuyruk', /(?<!de)tail|尻尾|しっぽ/i], ['Kumaş', /cape|cloak|coat|cloth|skirt|dress|jacket|scarf|ribbon|sleeve|veil|hood|スカート|リボン|マント|袖/i], ['Aksesuar', /./]];
+const KINDS = [['Kulak', /(^|[-_])ear(?=[lr_\d]|$)/i], ['Saç', /hair|braid|strand|pony|bangs|fringe|ahoge|^(back\d|front-?1)_|髪|毛|もみあげ/i], ['Kuyruk', /(?<!de)tail|尻尾|しっぽ/i], ['Kumaş', /cape|cloak|coat|cloth|skirt|dress|jacket|scarf|ribbon|sleeve|veil|hood|スカート|リボン|マント|袖/i], ['Aksesuar', /./], ['Beden', /(?!)/]];
 const nice = n => n.replace(/^(DEF-|LAT-|J_Sec_)/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
 
 function load() { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }
@@ -57,11 +57,11 @@ export class Physics {
     $('#phys-all').textContent = list.length && chosen.size === list.length ? 'Seçimi kaldır' : 'Tümünü seç';
     for (const id of ['all', 'shake', 'reset']) $(`#phys-${id}`).disabled = id === 'all' ? !list.length : !chosen.size;
     // Several parts together: the first one shows its values
-    const first = chosen.size && this.springs.tune([...chosen][0]);
+    const first = chosen.size && this.springs.tune([...chosen][0]), body = [...chosen].every(n => list.find(c => c.name === n)?.kind === 'Beden');
     $('#phys-fields').replaceChildren(...(first ? [
       el('label', { className: 'flag' }, el('input', { type: 'checkbox', checked: first.on, onchange: e => { this.set('on', e.target.checked); this.draw(); this.springs.nudge(chosen); } }), 'Fizik açık'),
       ...([...chosen].every(n => this.springs.tune(n).made) ? [el('button', { type: 'button', textContent: 'Eklenen kemiği çıkar', onclick: () => this.make([...chosen]) })] : []),
-      ...(first.on ? FIELDS.map(([k, label, min, max]) => {
+      ...(first.on ? FIELDS.filter(([k]) => !(body && k === 'wind')).map(([k, label, min, max]) => {
         const at = v => `${Math.round((v - min) / (max - min) * 100)}`, out = el('output', { textContent: at(first[k]) }), i = el('input', { type: 'range', min, max, step: (max - min) / 100, value: first[k] });
         i.oninput = () => { out.textContent = at(+i.value); this.set(k, +i.value); }; i.onchange = () => this.springs.nudge(chosen);
         return el('label', { className: 'slide' }, el('span', { textContent: label }), out, i);

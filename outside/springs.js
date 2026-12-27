@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { meshes } from './core.js';
 import { defaults, MADE } from './tune.js';
 import { kindOf } from './cel.js';
+import { Flesh } from './flesh.js';
 
 const LOOSE = /hair|(?<!de)tail|cape|cloak|coat|cloth|skirt|dress|jacket|sleeve|ribbon|scarf|veil|hood|braid|strand|bangs|fringe|ahoge|earring|necklace|pendant|tassel|feather|wing|(?<!el)bow(?!l)|strap(?!on)|antenna|^(pony|back\d|front-?1)_|髪|毛|スカート|尻尾|しっぽ|リボン|マント|袖|ネクタイ|もみあげ/i;
 const FIXED = /root|base|helm|knot/i, CLOTH = /cloth|skirt|cape|cloak|coat|dress|スカート|マント/i;
@@ -51,6 +52,7 @@ export class Springs {
     const sorts = Springs.sort(root, body, load), still = puppet.still;
     const moves = o => { let yes = used.has(o); o.children.forEach(c => { yes = moves(c) || yes; }); return yes; }, driven = new Set(body.driven.map(([o]) => o));
     Object.assign(this, { body, onArm, used, custom: new Set(), found: sorts, still, moves, driven }); this.free = this.addable(load); this.build();
+    this.flesh = new Flesh(root, body, puppet, sorts, moves);
   }
   // Bones that the person may add by hand: bone -> the segment it hangs from. Never the body: not by name, not by the skin they carry,
   // and on the trunk and thighs only what stands clear of them or hangs down like a skirt
@@ -92,7 +94,7 @@ export class Springs {
       this.list.push({ bone, chain: top.name, extra, clear, kind: sort === 'hair' ? 'Saç' : MADE.includes(made) ? made : undefined, axis, depth, cloth, still: driven.has(bone) ? null : turn, past, hang: sags ? new THREE.Vector3(0, -Math.sin(fall), -Math.cos(fall)) : cloth && (!depth || past) && dir, front, base: new THREE.Quaternion(), limit: sags ? 0.1 + depth * 0.02 : Math.min(0.14 + depth * 0.03, 0.55 / (depth + count)) * far, stiffness: 0.09 / (1 + depth * 0.5), push: new THREE.Vector3(), out: axis.clone().applyMatrix4(place).sub(body.joint.chest).setY(0).normalize(), tip: null, last: new THREE.Vector3() });
     });
   }
-  chains() { return [...new Map(this.list.map(s => [s.chain, { name: s.chain, extra: s.extra, kind: s.kind }])).values()]; }
+  chains() { return [...new Map(this.list.map(s => [s.chain, { name: s.chain, extra: s.extra, kind: s.kind }])).values(), ...this.flesh.chains()]; }
   tune(name) { return this.setup[name] || { on: !this.list.find(s => s.chain === name)?.extra, ...defaults }; }
   // Adds a bone with all that hangs from it, or takes it away again (no kind)
   make(name, kind) {
@@ -102,9 +104,10 @@ export class Springs {
     this.build();
   }
   // A push to the side, to show which part it is and how it swings
-  nudge(names) { const set = new Set(names); for (const s of this.list) if (s.tip && set.has(s.chain)) s.last.x -= 0.25 * s.tip.distanceTo(origin.setFromMatrixPosition(s.bone.matrixWorld)); }
+  nudge(names) { const set = new Set(names); this.flesh.nudge(set); for (const s of this.list) if (s.tip && set.has(s.chain)) s.last.x -= 0.25 * s.tip.distanceTo(origin.setFromMatrixPosition(s.bone.matrixWorld)); }
   // raised: angle of the thighs, for cloth that hangs in front of them
   update(dt, raised) {
+    this.flesh.update(dt, this.setup);
     if (!this.list.length) return;
     this.owed += dt; this.time += dt; const steps = Math.floor(this.owed / STEP); this.owed -= steps * STEP;
     this.root.getWorldQuaternion(whole); inside.copy(this.root.matrixWorld).invert(); const { S } = this.puppet, pad = this.puppet.k * 0.008;
