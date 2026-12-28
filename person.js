@@ -32,6 +32,8 @@ export function build(s) {
   const GOLD = hex('#dcae58'), SILVER = hex('#cfd3da'), CREAM = hex('#efe6da'), WHITE = hex('#f0eeec'), INK = hex('#24222a'), HOSE = hex('#3d343c');
   const dress = s.dress === 'none' ? null : s.dress, top = dress ? null : s.top, bottom = dress ? null : s.bottom, leather = top === 'dericeket', over = top === 'blazer' || leather;
   setBuild(s); setFace(s);
+  // The parts of the panel: what each section below added, as a range of the index
+  const parts = []; let done = 0; const cut = name => { if (m.i.length > done) parts.push({ name, first: done, count: m.i.length - done }); done = m.i.length; };
 
   // ---------- Joints for hair and cloth ----------
   if (['curly', 'half', 'loose'].includes(s.style)) { rig.backHair(); rig.frontHair(); }
@@ -48,12 +50,14 @@ export function build(s) {
   else if (s.style === 'pony') hair.ponytail(m, rig, H, c1, { front });
   else if (s.style === 'half') hair.halfUp(m, rig, H, { front, el: covered ? 6 : 22, ribbon: s.ribbon ? { main: c1, trim: GOLD } : null, curl: s.curl, low: 1.06 - s.len * 0.8 });
   else hair.loose(m, rig, H, { curl: s.curl, front, low: 1.05 - s.len * 0.8 });
+  cut('Saç');
 
   // ---------- Skin ----------
   const longSleeves = over || top === 'hirka' || top === 'kazak' || dress === 'triko' || fit.covered(dress) || !dress && fit.LONG_SLEEVES.includes(top);
   addSkin(m, { skin, sleeve: fit.suitSleeve(dress) ?? (longSleeves ? 0.42 : 0.07) }); addHands(m, skin, MAT.SKIN);
   if (dress === 'minielbise' || top === 'askili' || fit.bareShoulders(s)) cl.shoulderSkin(m, skin); else cl.chestSkin(m, skin);
   if (fit.isSwim(dress)) fit.body(m, skin); else if (top === 'crop' || top === 'dugumgomlek') fit.body(m, skin, 0.95); // bare waist
+  cut('Ten ve yüz');
 
   // ---------- One piece ----------
   if (dress === 'minielbise') {
@@ -73,6 +77,7 @@ export function build(s) {
     cl.both(k => wear.legband(m, k, c2, 0.15, 0.108, 0.023, MAT.CLOTH));
     wear.buttons(m, GOLD, 4, 1.08, 0.05);
   } else if (dress) fit.suit(m, rig, s, { c1, c2, inside });
+  cut('Elbise');
 
   // ---------- Bottoms ----------
   const belted = !['kazak', 'tisort', 'gomlek', 'cizgili', 'bluz', 'ipekbluz', 'yelek'].includes(top);
@@ -96,6 +101,8 @@ export function build(s) {
     cl.both(k => { wear.legband(m, k, tint(c2, 0.35), 0.17, 0.118, 0.024, MAT.CLOTH); wear.gem(m, wear.chest(k * 0.064, 1.286, 0.023), [0.0075, 0.0075, 0.0035], GOLD, () => [2, 1], MAT.METAL); });
   }
 
+  cut('Alt giysi');
+
   // ---------- Tops; under a bib or a high skirt they are tucked in ----------
   const tucked = ['salopet', 'etek', 'kalem', 'kumas', 'palazzo'].includes(bottom) || fit.isSkirt(bottom), tuck = bottom === 'salopet' ? 1.03 : 1.0, rib = shade(c1, 0.82);
   if (top === 'tisort') { cl.top(m, { main: c1, trim: shade(c1, 0.88) }, { neck: 'crew', hem: tucked ? tuck : 0.955, off: tucked ? 0.007 : 0.0135 }); cl.sleeves(m, { main: c1, trim: shade(c1, 0.88) }, { to: 0.15, off: 0.0115, loose: 0.004, cuff: 0.9 }); }
@@ -112,6 +119,7 @@ export function build(s) {
   }
 
   if (top) fit.top(m, s, { c1, inside, tucked, tuck });
+  cut('Üst giysi');
 
   // ---------- Legs and shoes ----------
   const skirted = hasSkirt(s), hose = skirted && s.tights;
@@ -124,6 +132,8 @@ export function build(s) {
     const loose = dress === 'tulum' || dress === 'doktorkost' || ['salopet', 'tayt', 'deri', 'kumas', 'palazzo', 'esofman'].includes(bottom);
     if (loose) wear.shoe(m, k, { main: shoe, sole: shade(shoe, 0.5) }); else wear.boot(m, k, { main: shoe, trim: shade(shoe, 1.5), cuff: shoe, sole: shade(shoe, 0.5) }, { top: skirted ? 0.4 : bottom === 'sort' ? 0.2 : 0.25, dip: 0.01, strap: !skirted });
   });
+
+  cut('Bacaklar ve ayakkabı');
 
   // ---------- Accessories ----------
   if (s.glasses) cl.glasses(m, hex('#3a2c34'), s.gap);
@@ -139,7 +149,8 @@ export function build(s) {
   if (s.camera) cl.camera(m, { main: INK, trim: SILVER });
   if (s.tools) { cl.toolBelt(m, { main: hex('#8a5a34'), trim: hex('#6b4326'), metal: GOLD }, s.hip); if (bun) cl.pencil(m, bun); }
 
+  cut('Aksesuarlar');
   const made = m.finish(), soft = softParts(s);
   soften(made.data, soft, rig.count);
-  return { ...made, rig: { chains: rig.chains, first: rig.count, count: rig.count + soft.length, soft } };
+  return { ...made, parts, rig: { chains: rig.chains, first: rig.count, count: rig.count + soft.length, soft } };
 }

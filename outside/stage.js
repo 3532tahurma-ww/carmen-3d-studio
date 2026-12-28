@@ -8,6 +8,11 @@ import { Puppet } from './puppet.js';
 import { Bones } from './bones.js';
 import { backdrop, drawn, light, paint, setNoise, setTone } from './cel.js';
 
+const KINDS = { skin: 'ten', hair: 'saç', cloth: 'kumaş', leather: 'deri', gem: 'taş', eye: 'göz', shine: 'göz parıltısı' };
+// Colours set in the parts panel: { model id: { part label: '#rrggbb' } }
+const PAINT = 'carmen3d:paint', painted = () => { try { return JSON.parse(localStorage.getItem(PAINT) || '{}') || {}; } catch { return {}; } };
+const colour = (m, hex) => { for (const o of [m, ...m.children.filter(c => c.name === 'line')]) for (const mat of [o.material].flat()) mat.color?.set(hex); };
+function named(root) { const seen = new Map(); return meshes(root).filter(m => m.name !== 'line').map(m => { const base = m.name || m.parent?.name || [m.material].flat()[0]?.name || 'Parça', n = (seen.get(base) || 0) + 1; seen.set(base, n); return [m, n > 1 ? `${base} (${n})` : base]; }); }
 const FOV = 38, HEAD = 1.46, lerp = THREE.MathUtils.lerp, spot = new THREE.Vector3(), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 // The stool for sitting, one unit high
@@ -65,8 +70,23 @@ export class OutsideStage {
     app.content.scale.setScalar(size); root.position.set(-mid.x, -box.min.y, -mid.z);
     this.puppet = null; if (body) try { this.puppet = new Puppet(root, body); } catch (e) { console.warn('skeleton', e); body = null; }
     this.body = body; this.top = span.y * size; this.size = size; this.id = id; this.head = undefined; this.stool.visible = false; drawn(root, size);
+    const mine = painted()[id] || {}; for (const [m, label] of named(root)) { m.userData.label = label; m.userData.colour = '#' + [m.material].flat()[0].color.getHexString(); if (mine[label]) colour(m, mine[label]); }
     if (this.puppet) this.puppet.springs.editor = this.editor = new Bones(this);
     return true;
+  }
+  // The meshes of the model for the parts panel, each shown or hidden with its outline
+  get parts() {
+    const root = this.root, id = this.id, all = root ? named(root) : [], find = uid => all.find(([m]) => m.uuid === uid);
+    return {
+      list: () => (this.root === root ? all.map(([m, label]) => ({ id: m.uuid, label, kind: KINDS[m.userData.kind], on: m.visible, color: '#' + [m.material].flat()[0].color.getHexString(), painted: !!painted()[id]?.[label] })) : []),
+      set: (uid, on) => { const f = find(uid); if (f) f[0].visible = on; },
+      // hex null: back to the colour of the file
+      paint: (uid, hex) => {
+        const f = find(uid); if (!f) return; const [m, label] = f, saved = painted(), mine = saved[id] ||= {};
+        colour(m, hex || m.userData.colour); if (hex) mine[label] = hex; else delete mine[label]; if (!Object.keys(mine).length) delete saved[id];
+        try { localStorage.setItem(PAINT, JSON.stringify(saved)); } catch { /* kept for this visit */ }
+      },
+    };
   }
   tone(col) { setTone(col); }
   clear() { if (!this.root) return; this.editor?.dispose(); this.editor = null; app.content.clear(); dispose(this.root); this.root = this.puppet = this.body = null; this.id = ''; this.stool.visible = false; this.renderer.clear(); }

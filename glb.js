@@ -50,7 +50,8 @@ function record(rig, spec, J, { act, speed, round, before }) {
 
 // geo: { data, index, rig } from person.js, png: the painted face, run: false for skirts
 // maker: who she is ({ n, age, role, about, col }); goes into the file with the spec and the physics settings, so that it can be opened here as the same figure
-export function pack({ data, index, rig }, spec, png, name, { run = true, maker = {} } = {}) {
+// moves: movements made in the animation editor, [[clip name, label]], written after the ready ones
+export function pack({ data, index, rig }, spec, png, name, { run = true, maker = {}, moves = [] } = {}) {
   const parts = [], bufferViews = [], accessors = [], TYPE = { Float32Array: 5126, Uint32Array: 5125, Uint16Array: 5123, Uint8Array: 5121 };
   let size = 0;
   const view = (a, target) => {
@@ -94,7 +95,9 @@ export function pack({ data, index, rig }, spec, png, name, { run = true, maker 
   const inverse = new Float32Array(J.length * 16); rest.forEach((r, i) => inverse.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -r[0], -r[1], -r[2], 1], i * 16));
 
   // ---------- Movements ----------
-  const animations = Object.entries(MOVES).filter(([k]) => (k !== 'Run' || run) && (k !== 'Pose' || spec.pose !== 'idle')).map(([label, m]) => {
+  const own = [], taken = new Set(Object.keys(MOVES));
+  for (const [act, label] of moves) { if (!ROUND[act]) continue; let l = label, n = 2; while (taken.has(l)) l = `${label} ${n++}`; taken.add(l); own.push([l, { act, speed: 0, round: ROUND[act], before: ROUND[act] }]); }
+  const animations = [...Object.entries(MOVES).filter(([k]) => (k !== 'Run' || run) && (k !== 'Pose' || spec.pose !== 'idle')), ...own].map(([label, m]) => {
     const keys = record(rig, spec, J, label === 'Pose' ? { ...m, act: spec.pose } : m), input = put(new Float32Array(keys.map((_, k) => k / (keys.length - 1) * m.round)), 'SCALAR', 1, { bounds: true }), samplers = [], channels = [];
     const track = (node, path, a, type, wide) => { samplers.push({ input, output: put(new Float32Array(a), type, wide), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node, path } }); };
     J.forEach((j, i) => {

@@ -1,7 +1,7 @@
 // Moves a skinned character: blended procedural poses, leg and arm IK, and springy chains.
 import { add, clamp, dot, ease, len, lerp, norm, qaxis, qbasis, qconj, qeuler, qfromTo, qmul, qrot, scale, smooth, sub, wrapAngle } from './math.js';
 import { ARM_ANGLE, B, BONES, armDir } from './body.js';
-import { ACTS, SEAT } from './moves.js';
+import { ACTS, ROUND, SEAT } from './moves.js';
 import { defaults } from '../outside/tune.js';
 import { partOf } from '../chains.js';
 
@@ -87,6 +87,15 @@ function clip(name, t) {
     return v * (2 * k3 - 3 * k2 + 1) + a * (k3 - 2 * k2 + k) + q[j] * (3 * k2 - 2 * k3) + b * (k3 - k2);
   });
 }
+// Movements made in the animation editor (anim.js): keys as in moves.js, round in seconds. Without keys it is taken away again
+export function learn(name, keys, round) {
+  if (keys?.length >= 2) { CLIPS[name] = keys.map(([t, o]) => [t, pose(o)]); ROUND[name] = round; } else { delete CLIPS[name]; delete ROUND[name]; }
+}
+// A movement at a moment, as the editor reads it
+export const POSE_KEYS = KEYS;
+const named = p => Object.fromEntries(p.map((v, i) => [KEYS[i], v]));
+export const sample = (name, t) => named(clip(name, clamp(t)));
+export const full = o => named(pose(o));
 const AT = Object.fromEntries(KEYS.map((n, i) => [n, i])), HANDS = ['L', 'R'].map(s => [AT['i' + s], [AT['hx' + s], AT['hy' + s], AT['hz' + s]]]);
 // Poses blend; a hand that had no target yet takes the target of the other pose at once
 function between(p, q, t) {

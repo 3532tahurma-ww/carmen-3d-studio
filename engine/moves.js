@@ -1,6 +1,8 @@
 // Gestures: key poses over time (0..1), each one ends where it began. See actor.js for the letters.
 const stand = { xL: 0.085, zL: 0, xR: -0.095, zR: 0.07, hx: 0.028, hy: -0.014, hr: 0.085, hw: 0.08, sr: -0.075, cr: -0.03, k: 0.06, nr: 0.05 };
 const down = { fL: 0.02, oL: 0.19, eL: 0.4, tL: 0.35, wL: 0.12 };
+// Standing easy, both arms down: where a new movement of the animation editor starts
+export const STAND = { ...stand, ...down, fR: 0.02, oR: 0.19, eR: 0.4, tR: 0.35, wR: 0.12 };
 const breathe = o => [[0, o], [0.5, { ...o, hy: (o.hy || 0) - 0.003, cp: (o.cp || 0) + 0.018, np: (o.np || 0) - 0.012 }], [1, o]];
 
 const hello = { ...stand, ...down, cw: 0.06, cr: 0.03, nr: -0.1, nw: -0.05, fR: 0.35, oR: 0.85, tR: 1.55, eR: 2.05, wR: 0.05 };

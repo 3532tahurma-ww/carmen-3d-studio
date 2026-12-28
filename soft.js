@@ -8,7 +8,7 @@ import { B, BUST } from './engine/body.js';
 export function softParts({ bust, hip, thigh, bustY = 0, flexBust = 1, flexHip = 1, flexThigh = 1, flexBelly = 1 }) {
   const both = (name, parent, [x, y, z], o) => [['L', 1], ['R', -1]].map(([n, s]) => ({ ...o, name: name + n, parent: parent === 'thigh' ? parent + n : parent, at: [s * x, y, z] }));
   // The seat hangs half on the hips and half on the legs, so it takes a spring on each; both swing alike
-  const seat = { r: [0.12 * hip, 0.13, 0.12], share: 0.9, hz: 2.7, damp: 0.14, limit: 0.03, root: [0, 0.03, 0.07], step: 2.1, aside: 0.45, give: flexHip };
+  const seat = { r: [0.12 * hip, 0.13, 0.12], share: 0.9, hz: 2.2, damp: 0.11, limit: 0.034, root: [0, 0.03, 0.07], step: 2.1, aside: 0.45, give: flexHip };
   return [
     ...both('softChest', 'chest', [0.06, BUST + bustY, 0.08], { r: [0.08 * bust, 0.09 * bust, 0.1], share: 0.85, hz: 2.7, damp: 0.17, limit: 0.016, root: [0, 0.035, -0.075], step: 1, give: flexBust }),
     ...both('softHip', 'hips', [0.07, 0.915, -0.08], seat),

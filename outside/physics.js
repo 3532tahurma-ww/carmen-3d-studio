@@ -2,6 +2,7 @@
 // springs: Springs of a model from outside, or Chains of a Carmen figure (chains.js)
 import { defaults, MADE } from './tune.js';
 import { BonePanel, el } from './bonepanel.js';
+import { Parts } from './parts.js';
 
 const KEY = 'carmen3d:physics', $ = s => document.querySelector(s);
 const FIELDS = [['swing', 'Salınım (ne kadar uzağa)', 0, 3], ['firm', 'Sertlik (ne kadar hızlı döner)', 0.3, 3], ['bounce', 'Yaylanma (ne kadar sürer)', 0.6, 0.95], ['weight', 'Ağırlık (aşağı çeker)', 0, 1], ['wind', 'Rüzgâr', 0, 3]];
@@ -22,7 +23,7 @@ export function clean(setup) {
 
 export class Physics {
   constructor() {
-    this.all = load(); this.chosen = new Set(); this.springs = null; this.bones = new BonePanel(this);
+    this.all = load(); this.chosen = new Set(); this.springs = null; this.bones = new BonePanel(this); this.parts = new Parts();
     $('#phys-all').onclick = () => { const l = this.chains(); this.chosen = new Set(this.chosen.size === l.length ? [] : l.map(c => c.name)); this.draw(); };
     $('#phys-shake').onclick = () => this.springs?.nudge(this.chosen);
     $('#phys-reset').onclick = () => { for (const n of this.chosen) { const { made } = this.springs.tune(n); if (made) this.springs.setup[n] = { on: true, ...defaults, made }; else delete this.springs.setup[n]; } this.store(); this.draw(); };
@@ -30,7 +31,7 @@ export class Physics {
   chains() { return this.springs?.chains() || []; }
   setupOf(id) { return clean(this.all[id]); }
   // A figure was opened: its own settings go to its springs. null: it is still loading, undefined: it has none
-  attach(id, springs) { this.id = id; this.springs = springs; this.chosen.clear(); if (springs) { springs.setup = this.setupOf(id); springs.build?.(); } this.bones.attach(id, springs?.editor); this.draw(); }
+  attach(id, springs) { if (!springs) this.parts.attach(null); this.id = id; this.springs = springs; this.chosen.clear(); if (springs) { springs.setup = this.setupOf(id); springs.build?.(); } this.bones.attach(id, springs?.editor); this.draw(); }
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.all)); return true; } catch { return false; } }
   copy(from, to) { if (this.all[from] && !this.all[to]) { this.all[to] = this.setupOf(from); this.save(); } }
   drop(id) { this.bones.drop(id); if (this.all[id]) { delete this.all[id]; this.save(); } }

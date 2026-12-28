@@ -10,6 +10,8 @@ import { expand } from './spec.js';
 import { CAST } from './cast.js';
 import { Studio, keep, load, tidy } from './studio.js';
 import { facePng, pack, recipe } from './glb.js';
+import { Anim } from './anim.js';
+import { Hub } from './hub.js';
 import * as own from './outside/store.js';
 import { Physics, clean } from './outside/physics.js';
 import { Chains } from './chains.js';
@@ -25,7 +27,7 @@ let r, shown = '', action = 'own', time = 0, last = 0, clock = 0, auto = false;
 // The tabs: carmen = sculpted here, outside = GLB files of the person (`guests`). `guest` is the outside counterpart of `shown`
 const GUEST_COL = '#8a6fb0';
 // A guest that was exported from here has a `figure` and is drawn like the Carmen ones; `resume`: whom the Carmen tab goes back to
-let style = 'carmen', guests = [], guest = '', resume = '', stage = null, physics = null;
+let style = 'carmen', guests = [], guest = '', resume = '', stage = null, physics = null, anim = null, hub = null;
 
 function noiseTexture(size = 256) {
   const out = new Uint8Array(size * size * 4).fill(255), R = rng(5);
@@ -61,7 +63,7 @@ function order(id, spec, first) {
 function sculpt(id, spec, first) {
   const j = order(id, spec, first);
   return j.promise.then(d => {
-    const old = figures[id], g = { mesh: r.mesh({ data: d.data, layout: LAYOUT, index: d.index }), face: r.faces(faceTextures(faceLook(j.spec))), actor: new Actor(d.rig.chains, d.rig.count, j.spec.height, d.rig.soft, j.spec.flex), size: j.spec.height, act: j.spec.pose, skirt: hasSkirt(j.spec) };
+    const old = figures[id], g = { mesh: r.mesh({ data: d.data, layout: LAYOUT, index: d.index }), face: r.faces(faceTextures(faceLook(j.spec))), actor: new Actor(d.rig.chains, d.rig.count, j.spec.height, d.rig.soft, j.spec.flex), size: j.spec.height, act: j.spec.pose, skirt: hasSkirt(j.spec), parts: d.parts || [], hidden: old?.hidden || new Set() };
     g.actor.tune = physics.setupOf(physKey(id));
     if (old) r.drop(old.mesh, old.face);
     return figures[id] = g;
@@ -102,6 +104,7 @@ function resize() { const k = Math.min(2, devicePixelRatio || 1), c = r.canvas; 
 // What the chosen button means: a pace, or a gesture at its present moment
 function motion(dt, own) {
   const name = action === 'own' ? own : action; clock += dt;
+  const shown = anim?.preview(dt); if (shown) return { speed: 0, act: shown }; // the animation editor plays what it makes
   return { speed: { walk: 1.35, run: 4.6 }[name] || 0, act: ROUND[name] ? { name, t: clock / ROUND[name] % 1 } : null };
 }
 function step(g, dt) {
@@ -116,7 +119,7 @@ function draw(g) {
     uNight: 0, uFar: 1e5, uTime: time, uStudio: 1, uEye: eye, uView: mul(perspective(FOV, aspect, 0.05, 40), V), uRight: [t * aspect, 0, 0], uUp: [0, -f[2] * t, f[1] * t], uFwd: f,
   });
   const sits = g.actor.sitting; if (sits) stool ||= stoolMesh();
-  const body = variant => { r.use('actor', variant); if (sits) { r.set({ uBones: stoolBones(smooth(0, 0.6, sits), S), uFace: g.face, uExpr: 0, uCam: eye, uLine: 0.9, uHeadUp: [0, 1, 0], uGlow: [0, 0, 0, 0], uGone: 0 }); r.draw(stool); } r.set({ uBones: g.actor.palette, uFace: g.face, uExpr: g.actor.face, uCam: eye, uLine: 0.9, uHeadUp: g.actor.axes('head')[1], uGlow: [0, 0, 0, 0], uGone: 0 }); r.draw(g.mesh); };
+  const body = variant => { r.use('actor', variant); if (sits) { r.set({ uBones: stoolBones(smooth(0, 0.6, sits), S), uFace: g.face, uExpr: 0, uCam: eye, uLine: 0.9, uHeadUp: [0, 1, 0], uGlow: [0, 0, 0, 0], uGone: 0 }); r.draw(stool); } r.set({ uBones: g.actor.palette, uFace: g.face, uExpr: g.actor.face, uCam: eye, uLine: 0.9, uHeadUp: g.actor.axes('head')[1], uGlow: [0, 0, 0, 0], uGone: 0 }); if (!g.hidden.size) r.draw(g.mesh); else for (const p of g.parts) if (!g.hidden.has(p.name)) r.draw(g.mesh, p.first, p.count); };
   r.begin(); r.cull('back'); body(''); r.cull('front'); r.recede(true); body('LINE'); r.recede(false); r.cull(null); r.sky(); r.finish(1);
 }
 function frame(now) {
@@ -139,12 +142,17 @@ async function show(id) {
   history.replaceState(null, '', `#${id}`);
   await sculpted(id, () => shown === id && style === 'carmen');
 }
+// The sections of a Carmen figure for the parts panel; a new sculpt of her keeps what was hidden
+const carmenParts = id => ({
+  list: () => { const g = figures[id]; return (g?.parts || []).map(p => ({ id: p.name, label: p.name, on: !g.hidden.has(p.name) })); },
+  set: (name, on) => { const g = figures[id]; if (g) { if (on) g.hidden.delete(name); else g.hidden.add(name); } },
+});
 // Puts a sculpted figure on the turntable, in either tab. here: is she still the one asked for
 async function sculpted(id, here) {
   const c = person(id), wait = $('#wait');
   $('#name').textContent = c.n; $('#role').textContent = [c.age, c.role].filter(Boolean).join(' · '); $('#about').textContent = c.about;
   wait.hidden = !!figures[id]; wait.textContent = `${c.n} yontuluyor…`; physics.attach(physKey(id), null);
-  try { const g = await make(id, true); if (!here()) return; wait.hidden = true; dressed(g); physics.attach(physKey(id), new Chains(g.actor)); } catch (e) { console.error(e); if (here()) { wait.hidden = false; wait.textContent = 'Model üretilemedi. Ayrıntı konsolda.'; } }
+  try { const g = await make(id, true); if (!here()) return; wait.hidden = true; dressed(g); physics.attach(physKey(id), new Chains(g.actor)); physics.parts.attach(carmenParts(id)); } catch (e) { console.error(e); if (here()) { wait.hidden = false; wait.textContent = 'Model üretilemedi. Ayrıntı konsolda.'; } }
 }
 // ---------- Models from outside ----------
 
@@ -163,7 +171,7 @@ async function meet(id) {
   $('[data-act=run]').hidden = false;
   $('#name').textContent = p?.n || 'Dışarıdan'; $('#role').textContent = p?.old ? 'Eski dışa aktarım: aynı görünmesi için GLB\'yi Carmen\'den yeniden indirip yükle.' : p ? 'Dışarıdan yüklendi' : ''; $('#about').textContent = ''; $('#drop').hidden = !p; $('#acts').hidden = !p;
   history.replaceState(null, '', p ? `#disaridan/${id}` : '#disaridan');
-  if (!p) { stage?.clear(); physics.attach('', undefined); wait.hidden = false; wait.textContent = 'Henüz model yok. Aşağıdan bir .glb ya da .vrm yükle ya da dosyayı buraya sürükle.'; return; }
+  if (!p) { stage?.clear(); physics.attach('', undefined); wait.hidden = false; wait.textContent = 'Henüz model yok. Aşağıdan bir .glb, .vrm, .blend ya da .7z yükle ya da dosyayı buraya sürükle.'; return; }
   wait.hidden = stage?.id === id; wait.textContent = `${p.n} yükleniyor…`; if (stage?.id !== id) physics.attach(id, null);
   try {
     const { OutsideStage } = await import('./outside/stage.js');
@@ -171,6 +179,7 @@ async function meet(id) {
     if (!await stage.show(id, p.file) || !here()) return;
     const { puppet } = stage; wait.hidden = true; $('#acts').hidden = !puppet; if (!puppet) $('#role').textContent = 'İskeleti tanınmadı: hareket ve fizik çalışmaz.';
     if (physics.springs !== puppet?.springs || physics.id !== id) physics.attach(id, puppet?.springs);
+    physics.parts.attach(stage.parts);
   } catch (e) {
     console.error(e); if (!here()) return;
     stage?.clear(); physics.attach(id, undefined); $('#acts').hidden = true; wait.hidden = false;
@@ -184,9 +193,44 @@ async function know(p) {
   p.figure = { id: p.id, n, age, role, about: String(m.about || '').slice(0, 2000), spec, ...(/^#[0-9a-f]{6}$/i.test(m.col) && { col: m.col }) };
 }
 async function welcome(files) {
-  await ready; const wrong = []; let last = '';
+  await ready; const wrong = [], wait = $('#wait'), was = [wait.hidden, wait.textContent]; let last = '';
+  // A .7z archive gives the GLB and VRM files inside it
+  const opened = [], pictures = [], PICTURE = /\.(png|jpe?g|tga|tiff?|exr|hdr|bmp|webp)$/i, path = (f, p) => Object.assign(f, { path: p });
   for (const f of files) {
-    if (!await own.isGlb(f)) { wrong.push(`${f.name}: GLB ya da VRM dosyası değil.`); continue; }
+    if (PICTURE.test(f.name)) { pictures.push(f); continue; } // textures for a .blend chosen with it
+    if (await own.isGlb(f)) { opened.push(f); continue; }
+    const z = await import('./outside/sevenzip.js'); if (!z.is7z(new Uint8Array(await f.slice(0, 6).arrayBuffer()))) { opened.push(f); continue; }
+    wait.hidden = false; wait.textContent = `${f.name} açılıyor…`; await new Promise(r => setTimeout(r, 30));
+    try {
+      const { models, textures, names } = await z.unpack(f); opened.push(...models.map(m => path(new File([m.data], m.name), m.path)));
+      pictures.push(...textures.map(t => path(new File([t.data], t.path.split(/[\\/]/).pop()), t.path)));
+      if (!models.length) wrong.push(`${f.name}: arşivde GLB, VRM ya da BLEND yok${names.length ? ` (içindekiler: ${names.slice(0, 6).join(', ')}${names.length > 6 ? '…' : ''})` : ''}.`);
+    } catch (e) { console.error(e); wrong.push(`${f.name}: ${e.message}`); }
+    [wait.hidden, wait.textContent] = was;
+  }
+  // A .blend file is turned into GLB by Blender on this computer (server.js)
+  // The pictures go with it, so that Blender finds textures that are not packed into the file
+  const models = [], LEFT = { missing: 'bulunamayan dokular', udim: 'dışa aktarılamayan UDIM dokular' }; let blends = 0;
+  for (const f of opened) {
+    const head = new TextDecoder().decode(await f.slice(0, 7).arrayBuffer());
+    if (head !== 'BLENDER' && !/\.blend$/i.test(f.name)) { models.push(f); continue; }
+    wait.hidden = false; wait.textContent = `${f.name} Blender ile çevriliyor…`; blends++;
+    try {
+      const all = [f, ...pictures], text = new TextEncoder().encode(JSON.stringify({ blend: f.path || f.name, files: all.map(x => ({ path: x.path || x.name, size: x.size })) })), n = new Uint8Array(4); new DataView(n.buffer).setUint32(0, text.length, true);
+      const r = await fetch('./blend', { method: 'POST', headers: { 'Content-Type': 'application/x-3dstudio-pack' }, body: new Blob([n, text, ...all]) });
+      if (r.ok) {
+        models.push(new File([await r.blob()], f.name.replace(/\.blend$/i, '') + '.glb'));
+        let rep = {}; try { rep = JSON.parse(decodeURIComponent(r.headers.get('X-3DStudio-Report') || '%7B%7D')); } catch { /* none */ }
+        const left = Object.entries(LEFT).filter(([k]) => rep[k]?.length).map(([k, t]) => `${t}: ${rep[k].slice(0, 8).join(', ')}${rep[k].length > 8 ? ` ve ${rep[k].length - 8} tane daha` : ''}`);
+        if (rep.bare) left.push('dokular dışa aktarılamadı, model dokusuz');
+        if (left.length) wrong.push(`${f.name} açıldı; ${left.join('; ')} yerine düz beyaz kondu. O parçaları Fizik → Parçalar'dan renklendirebilirsin. Asıl dokular için onları .blend ile aynı 7z'ye koy ya da birlikte seç.`);
+      } else wrong.push(`${f.name}: ${r.status === 404 ? 'sunucu .blend çevirmeyi henüz bilmiyor; 3D Studio penceresini kapatıp yeniden aç.' : await r.text()}`);
+    } catch (e) { console.error(e); wrong.push(`${f.name}: sunucuya ulaşılamadı.`); }
+    [wait.hidden, wait.textContent] = was;
+  }
+  if (!blends) for (const f of pictures) if (!f.path) wrong.push(`${f.name}: GLB, VRM, BLEND ya da 7z dosyası değil.`);
+  for (const f of models) {
+    if (!await own.isGlb(f)) { wrong.push(`${f.name}: GLB, VRM, BLEND ya da 7z dosyası değil.`); continue; }
     const p = { id: `glb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, n: f.name.replace(/\.(glb|vrm)$/i, '').slice(0, 40) || 'Model', at: Date.now(), file: new Blob([await f.arrayBuffer()], { type: 'model/gltf-binary' }) };
     try { await own.put(p); } catch (e) { console.error(e); wrong.push(`${p.n}: tarayıcıya kaydedilemedi (alan dolu ya da kapalı). Sayfa kapanınca gider.`); }
     guests.push(p); last = p.id;
@@ -194,19 +238,33 @@ async function welcome(files) {
   if (last) { if (style === 'outside') meet(last); else chooseStyle('outside', last); }
   if (wrong.length) alert(wrong.join('\n'));
 }
+// What the GitHub panel keeps of a model besides its file, under the same names as here
+const PAINT = 'carmen3d:paint', BONES = 'carmen3d:bones', readKey = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
+function hubSide() {
+  return {
+    models: () => guests.filter(g => g.file instanceof Blob),
+    settings: id => ({ physics: physics.all[id], physicsCarmen: physics.all[`carmen:${id}`], bones: physics.bones.all[id], paint: readKey(PAINT)[id] }),
+    restore(id, s) {
+      if (s.physics) physics.all[id] = s.physics; if (s.physicsCarmen) physics.all[`carmen:${id}`] = s.physicsCarmen; physics.save();
+      if (s.bones) { physics.bones.all[id] = s.bones; try { localStorage.setItem(BONES, JSON.stringify(physics.bones.all)); } catch { /* only for this visit */ } }
+      if (s.paint) { const all = readKey(PAINT); all[id] = s.paint; try { localStorage.setItem(PAINT, JSON.stringify(all)); } catch { /* only for this visit */ } }
+    },
+    async add(p) { await own.put(p); guests.push(p); if (style === 'outside') list(); },
+  };
+}
 async function sendOff() {
   const p = guestOf(guest); if (!p || !confirm(`${p.n} bu tarayıcıdan kaldırılsın mı? Bilgisayarındaki dosyaya dokunulmaz.`)) return;
   try { await own.drop(p.id); } catch (e) { console.error(e); alert('Kaldırılamadı. Ayrıntı konsolda.'); return; }
   guests = guests.filter(g => g !== p); physics.drop(p.id); physics.drop(`carmen:${p.id}`); forget(p.id); meet('');
 }
-function openPhysics(on) { document.body.classList.toggle('phys', on); $('#phys-open').setAttribute('aria-pressed', on); physics?.bones.show(); resize(); }
+function openPhysics(on) { if (on) anim?.open(false); document.body.classList.toggle('phys', on); $('#phys-open').setAttribute('aria-pressed', on); physics?.bones.show(); resize(); }
 function chooseStyle(s, id) {
-  style = s; const other = s === 'outside'; $('#acts').hidden = other; $('#drop').hidden = true; $('#tools .glb').hidden = other; // meet() shows what fits the model
+  style = s; const other = s === 'outside'; $('#acts').hidden = other; $('#drop').hidden = true; $('#tools .glb').hidden = other; $('#hub-open').hidden = !other; // meet() shows what fits the model
   document.querySelectorAll('[data-style]').forEach(b => b.setAttribute('aria-pressed', b.dataset.style === s));
   $('#stage').hidden = other; $('#stage2').hidden = !other; $('#open').hidden = other; openPhysics(false); zoomTo(0); resize(); list(); actions();
   if (other) meet(id || guest); else show(id || [shown, resume].find(i => person(i) && !guestOf(i)) || STORY[0].id);
 }
-function actions() { $('#acts').innerHTML = ACTIONS.map(([a, n]) => `<button data-act="${a}" aria-pressed="${a === action}">${n}</button>`).join(''); }
+function actions() { if (/^my/.test(action) && !ROUND[action]) action = 'own'; $('#acts').innerHTML = [...ACTIONS, ...(anim?.moves() || [])].map(([a, n]) => `<button data-act="${a}" aria-pressed="${a === action}">${n.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)}</button>`).join(''); }
 function list() {
   if (style === 'outside') {
     const add = document.createElement('button'); add.id = 'add'; add.textContent = '+ GLB yükle'; add.className = 'ready'; add.onclick = () => $('#glb-file').click();
@@ -220,7 +278,7 @@ function list() {
 function download(blob, n, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${n.replace(/[^\p{L}\p{N}]+/gu, '-')}.${type}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 async function toGlb(p) {
   const n = p.n, spec = structuredClone(p.spec), geo = await order('glb', spec, true).promise; geo.rig.tune = physics.setupOf(physKey(p === draft ? DRAFT : p.id));
-  return pack(geo, spec, await facePng(faceTextures(faceLook(spec)), FACE, spec.skin), n, { run: !hasSkirt(spec), maker: { n, age: p.age, role: p.role, about: p.about, col: p.col } });
+  return pack(geo, spec, await facePng(faceTextures(faceLook(spec)), FACE, spec.skin), n, { run: !hasSkirt(spec), maker: { n, age: p.age, role: p.role, about: p.about, col: p.col }, moves: anim?.moves() || [] });
 }
 async function saveGlb() {
   const p = person(shown), all = document.querySelectorAll('.glb'), label = (t, off) => all.forEach(b => { b.disabled = off; b.textContent = t; }); if (!p) return;
@@ -241,7 +299,7 @@ function store() { try { keep(mine); return true; } catch { alert('Kaydedilemedi
 function edit() {
   if (style === 'outside') chooseStyle('carmen', shown); // leave() goes back
   const p = person(shown); studio.start(p, mine.includes(p)); draft = studio.draft; draft.from = shown;
-  openPhysics(false); document.body.classList.add('studio'); resize(); redraw();
+  openPhysics(false); anim?.open(false); document.body.classList.add('studio'); resize(); redraw();
   // The figure being copied stays on screen until the draft is ready
   const wait = setInterval(() => { if (!draft) clearInterval(wait); else if (figures[DRAFT]) { clearInterval(wait); shown = DRAFT; dressed(figures[DRAFT]); } }, 30);
 }
@@ -259,6 +317,8 @@ function setup() {
     picture(n) { const g = figures[shown]; if (!g) return; draw(g); r.canvas.toBlob(b => download(b, n, 'png')); },
   });
   physics = new Physics(); $('#phys-open').onclick = () => openPhysics(!document.body.classList.contains('phys')); $('#phys-close').onclick = () => openPhysics(false);
+  hub = new Hub(hubSide()); $('#hub-open').onclick = () => hub.open(guest);
+  anim = new Anim(actions); actions(); $('#anim-open').onclick = () => { const on = !anim.shown; if (on) openPhysics(false); anim.open(on); resize(); }; $('#anim-close').onclick = () => { anim.open(false); resize(); };
   $('#open').onclick = edit;
   for (const b of document.querySelectorAll('.glb')) b.onclick = saveGlb;
 }
@@ -304,7 +364,7 @@ function start() {
   if (first.startsWith('disaridan')) { shown = STORY[0].id; chooseStyle('outside', first.split('/')[1]); } else show(first !== DRAFT && person(first) ? first : STORY[0].id);
   for (const { id } of people()) make(id).catch(e => console.error(id, e));
   requestAnimationFrame(frame);
-  window.room = { chooseStyle, meet, welcome, get guests() { return guests; }, get guest() { return guest; }, motion, get stage() { return stage; }, get physics() { return physics; }, tidy, toGlb, person, get draft() { return draft; }, get mine() { return mine; }, get idle() { return !working; }, get studio() { return studio; }, sculpt, STORY, view, figures, show, chooseAction, make, still(id, a, secs, yaw) { shown = id; chooseAction(a); Object.assign(view, { yaw, zoom: 0, want: 0, rise: 0, spin: 0 }); const g = figures[id]; g.actor.sim = null; for (let k = secs * 60 + 1; k > 0; k--) step(g, 1 / 60); g.actor.face = 0; draw(g); return r.canvas.toDataURL('image/png'); }, shot(id, a, yaw, zoom) { shown = person(id) ? id : STORY[0].id; chooseAction(a); Object.assign(view, { yaw, zoom, want: zoom, rise: 0, spin: 0 }); settle(figures[id]); figures[id].actor.face = 0; draw(figures[id]); return r.canvas.toDataURL('image/png'); } };
+  window.room = { chooseStyle, meet, welcome, get guests() { return guests; }, get guest() { return guest; }, motion, get stage() { return stage; }, get physics() { return physics; }, get anim() { return anim; }, get hub() { return hub; }, tidy, toGlb, person, get draft() { return draft; }, get mine() { return mine; }, get idle() { return !working; }, get studio() { return studio; }, sculpt, STORY, view, figures, show, chooseAction, make, still(id, a, secs, yaw) { shown = id; chooseAction(a); Object.assign(view, { yaw, zoom: 0, want: 0, rise: 0, spin: 0 }); const g = figures[id]; g.actor.sim = null; for (let k = secs * 60 + 1; k > 0; k--) step(g, 1 / 60); g.actor.face = 0; draw(g); return r.canvas.toDataURL('image/png'); }, shot(id, a, yaw, zoom) { shown = person(id) ? id : STORY[0].id; chooseAction(a); Object.assign(view, { yaw, zoom, want: zoom, rise: 0, spin: 0 }); settle(figures[id]); figures[id].actor.face = 0; draw(figures[id]); return r.canvas.toDataURL('image/png'); } };
 }
 install();
 try { start(); } catch (e) { console.error(e); $('#wait').textContent = `3D açılamadı: ${e.message}`; }
